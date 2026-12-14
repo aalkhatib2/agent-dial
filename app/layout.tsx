@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
+    apple: "/brand/apple-touch-icon.png",
   },
   manifest: "/manifest.json",
 };
