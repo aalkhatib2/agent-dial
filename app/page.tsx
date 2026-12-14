@@ -17,6 +17,10 @@ import "./split-calendar.css";
 import "./install-leaderboard.css";
 import "./orders-dashboard.css";
 import "./operations.css";
+import { PhoneApp, useIsPhone } from "./phone";
+import type { NewSale } from "./phone";
+import { DAILY_DIAL_TARGET, formatMoney, fromKey, orderProfit, orderWeek, ownerWifiPay, sellerPayout, shortDay, todayKey, weekLabel, weekStart } from "./rules";
+import type { Order } from "./rules";
 
 const leads = [
   { name: "Avery Collins", place: "Atlanta, GA", phone: "(404) 555-0182", address: "1843 Juniper Street, Atlanta, GA 30303", pack: "Meta Hot Leads", score: 96, status: "Ready", time: "2m ago" },
@@ -24,6 +28,11 @@ const leads = [
   { name: "Sasha Brooks", place: "Decatur, GA", phone: "(470) 555-0176", address: "412 West Ponce Ave, Decatur, GA 30030", pack: "Public Leads", score: 84, status: "Follow up", time: "12m ago" },
   { name: "Mila Ortiz", place: "Sandy Springs, GA", phone: "(770) 555-0191", address: "250 Lake Forest Drive, Sandy Springs, GA 30328", pack: "Meta Hot Leads", score: 93, status: "Ready", time: "18m ago" },
   { name: "Morgan Reed", place: "Atlanta, GA", phone: "(404) 555-0164", address: "245 Pinehurst Drive, Atlanta, GA 30309", pack: "Appointment", score: 98, status: "Booked", time: "Today, 10:30 AM" },
+  { name: "Riley Chen", place: "Smyrna, GA", phone: "(770) 555-0138", address: "19 Atlanta Road, Smyrna, GA 30080", pack: "Fresh Drop", score: 89, status: "New", time: "25m ago" },
+  { name: "Devon Price", place: "Roswell, GA", phone: "(678) 555-0149", address: "731 Canton Street, Roswell, GA 30075", pack: "Public Leads", score: 82, status: "Ready", time: "31m ago" },
+  { name: "Harper Ellis", place: "Tucker, GA", phone: "(470) 555-0113", address: "58 Main Street, Tucker, GA 30084", pack: "Meta Hot Leads", score: 90, status: "Ready", time: "38m ago" },
+  { name: "Quinn Foster", place: "Dunwoody, GA", phone: "(404) 555-0155", address: "364 Mount Vernon Road, Dunwoody, GA 30338", pack: "Fresh Drop", score: 87, status: "New", time: "44m ago" },
+  { name: "Rowan Hayes", place: "Kennesaw, GA", phone: "(770) 555-0170", address: "92 Cherokee Street, Kennesaw, GA 30144", pack: "Public Leads", score: 80, status: "New", time: "52m ago" },
 ];
 
 const team = [
@@ -60,46 +69,22 @@ const teamFinances: Record<string, { leader: string; reps: [string, number, numb
   "Team Elite": { leader: "Jordan Blake", reps: [["Jordan Blake", 0, 0], ["Cameron Ross", 0, 0], ["Taylor James", 0, 0], ["Morgan Hill", 0, 0]] },
   "Team Apex": { leader: "Casey Rivers", reps: [["Casey Rivers", 0, 0], ["Sam Carter", 0, 0], ["Jamie Grant", 0, 0], ["Drew Adams", 0, 0]] },
 };
-const dailyDialTarget = 120;
-const dialsToday = 0;
-const dailyPacePercent = `${Math.min(100, Math.round((dialsToday / dailyDialTarget) * 100))}%`;
-type Order = { customer: string; id: string; packageName: string; wifi: boolean; security: boolean; rep: string; status: string; install: string; submittedAt: number };
-
-// What the seller is paid. Whole Home Wi-Fi never adds to a rep's or leader's pay.
-const repPayGrid: Record<string, number> = { "1 Gig": 150, "2 Gig": 200, "5 Gig": 250, "7 Gig": 300 };
-const teamLeaderDealPay = 300;
-const teamLeaders = Object.values(teamFinances).map((finance) => finance.leader);
-const sellerPayout = (order: Order) => teamLeaders.includes(order.rep) ? teamLeaderDealPay : repPayGrid[order.packageName] ?? 0;
-// The full stack AGENT receives. Whole Home Wi-Fi is owner-only, so it is added here.
-const stackGrid: Record<string, number> = { "1 Gig": 500, "2 Gig": 525, "5 Gig": 550, "7 Gig": 575 };
-const ownerWifiPay = 45;
-const stackPayout = (order: Order) => (stackGrid[order.packageName] ?? 0) + (order.wifi ? ownerWifiPay : 0);
-const orderProfit = (order: Order) => stackPayout(order) - sellerPayout(order);
-const formatMoney = (amount: number) => `$${amount.toLocaleString()}`;
-
-// Weeks run Monday to Sunday.
-const currentWeek = () => {
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
-  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
-  const lastDay = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
-  const label = [start, lastDay].map((date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric" })).join(" – ");
-  return { start: start.getTime(), end: end.getTime(), label };
-};
+const dailyDialTarget = DAILY_DIAL_TARGET;
 
 function OrdersDashboardView({ setTab, show, submittedOrders, statusOverrides, accountName, assignedRole }: { setTab: (tab: string) => void; show: (message: string) => void; submittedOrders: Order[]; statusOverrides: Record<string, string>; accountName: string; assignedRole: string }) {
   const isOwner = assignedRole === "Owner";
   const isTeamLeader = assignedRole === "Sales Team Leader";
   const navItems = isOwner ? appNav : isTeamLeader ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
-  const week = currentWeek();
+  const thisWeek = weekStart(todayKey());
+  const thisWeekLabel = weekLabel(thisWeek);
   const weekOrders = submittedOrders
-    .filter((order) => (isOwner || order.rep === accountName) && order.submittedAt >= week.start && order.submittedAt < week.end)
+    .filter((order) => (isOwner || order.rep === accountName) && orderWeek(order) === thisWeek)
     .map((order) => ({ ...order, status: statusOverrides[order.id] ?? order.status }));
   const payableOrders = weekOrders.filter((order) => order.status !== "Canceled");
   const toBePaidOut = payableOrders.reduce((sum, order) => sum + sellerPayout(order), 0);
   const weekProfit = payableOrders.reduce((sum, order) => sum + orderProfit(order), 0);
   const statusClass = (status: string) => status === "Install scheduled" || status === "Installed" ? "status ready" : "status";
-  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">Λ</span><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><nav>{navItems.map((item) => <button key={item} className={item === "Orders" ? "active" : ""} onClick={() => setTab(item)}><span>{item === "Dashboard" ? "▦" : item === "Leads" ? "◉" : item === "Dialer" ? "◌" : item === "Calendar" ? "□" : item === "Orders" ? "▤" : item === "Leaderboard" ? "★" : item === "Team" ? "♙" : "◈"}</span>{item}</button>)}</nav><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">THIS WEEK · {week.label.toUpperCase()}</p><h1>Orders.</h1><p className="subtitle">{isOwner ? "Every order submitted this week, the commission due, and AGENT profit." : "Orders you submitted this week and the commission you are due."}</p></div></header>
+  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark">Λ</span><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><nav>{navItems.map((item) => <button key={item} className={item === "Orders" ? "active" : ""} onClick={() => setTab(item)}><span>{item === "Dashboard" ? "▦" : item === "Leads" ? "◉" : item === "Dialer" ? "◌" : item === "Calendar" ? "□" : item === "Orders" ? "▤" : item === "Leaderboard" ? "★" : item === "Team" ? "♙" : "◈"}</span>{item}</button>)}</nav><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">THIS WEEK · {thisWeekLabel.toUpperCase()}</p><h1>Orders.</h1><p className="subtitle">{isOwner ? "Every order submitted this week, the commission due, and AGENT profit." : "Orders you submitted this week and the commission you are due."}</p></div></header>
     <section className="payout-total"><div><p className="eyebrow">{isOwner ? "COMMISSION TO BE PAID OUT THIS WEEK" : "YOUR COMMISSION TO BE PAID OUT THIS WEEK"}</p><strong>{formatMoney(toBePaidOut)}</strong><span>{payableOrders.length} order{payableOrders.length === 1 ? "" : "s"} this week</span></div><i>DUE</i></section>
     <section className="panel order-payouts">
       {isOwner ? <div className="owner-order-head"><span>Sold by</span><span>Customer</span><span>Package</span><span>Status</span><span>To be paid</span><span>Profit</span></div> : <div className="rep-only-head"><span>Customer / order</span><span>Package</span><span>Status</span><span>To be paid</span></div>}
@@ -110,7 +95,7 @@ function OrdersDashboardView({ setTab, show, submittedOrders, statusOverrides, a
       })}
       {!weekOrders.length && <div className="empty-calendar"><span>○</span><p>No orders this week yet. Submit a closed sale from the Dialer and it will appear here.</p></div>}
     </section>
-    {isOwner && <section className="agent-commission-summary"><div><p>Orders this week</p><strong>{payableOrders.length}</strong><span>Submitted {week.label}</span></div><div><p>AGENT profit this week</p><strong>{formatMoney(weekProfit)}</strong><span>Stack payout less rep payout</span></div></section>}
+    {isOwner && <section className="agent-commission-summary"><div><p>Orders this week</p><strong>{payableOrders.length}</strong><span>Submitted {thisWeekLabel}</span></div><div><p>AGENT profit this week</p><strong>{formatMoney(weekProfit)}</strong><span>Stack payout less rep payout</span></div></section>}
   </section></main>;
 }
 
@@ -175,7 +160,7 @@ function SplitCalendarView({ setTab, nav, accountName, assignedRole, appointment
   const calendarCells = Array.from({ length: Math.ceil((monthStart.getDay() + monthDays) / 7) * 7 }, (_, index) => index - monthStart.getDay() + 1);
   const monthTitle = currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const todayKey = currentDate.toISOString().slice(0, 10);
-  const installItems = submittedOrders.map((order) => ({ name: order.customer, date: new Date(`${order.install}, ${currentDate.getFullYear()}`), time: "Scheduled", detail: `${order.packageName} · ${order.id}` })).filter((item) => !Number.isNaN(item.date.getTime()));
+  const installItems = submittedOrders.map((order) => ({ name: order.customer, date: fromKey(order.installDate), time: "Scheduled", detail: `${order.packageName} · ${order.id}` })).filter((item) => !Number.isNaN(item.date.getTime()));
   const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const activeItems = calendarMode === "appointments" ? appointments.map((appointment) => ({ name: leads[appointment.leadIndex].name, date: new Date(`${appointment.date}T12:00:00`), time: appointment.time, detail: leads[appointment.leadIndex].address })) : installItems;
   const title = calendarMode === "appointments" ? "Appointments" : "Scheduled installs";
@@ -198,6 +183,7 @@ function CompensationFinanceTeamOverride({ selectedTeam, setSelectedTeam, setTab
 }
 
 export default function Home() {
+  const isPhone = useIsPhone();
   const [tab, setTab] = useState("Dashboard");
   const [dialing, setDialing] = useState(false);
   const [notice, setNotice] = useState("");
@@ -221,11 +207,13 @@ export default function Home() {
   const [orderNumber, setOrderNumber] = useState("");
   const [submittedOrders, setSubmittedOrders] = useState<Order[]>([]);
   const [appointments, setAppointments] = useState<{ leadIndex: number; date: string; time: string }[]>([]);
+  const [leadOutcomes, setLeadOutcomes] = useState<Record<number, string>>({});
+  const [callsMade, setCallsMade] = useState<Record<string, number>>({});
   const [appointmentFormOpen, setAppointmentFormOpen] = useState(false);
   const [appointmentDate, setAppointmentDate] = useState(new Date().toISOString().slice(0, 10));
   const [appointmentTime, setAppointmentTime] = useState("10:00");
   const [calendarMode, setCalendarMode] = useState<"appointments" | "installs">("appointments");
-  const [leadAssignments, setLeadAssignments] = useState<Record<string, number[]>>({ Roniel: [], "Marcus Lee": [], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] });
+  const [leadAssignments, setLeadAssignments] = useState<Record<string, number[]>>({ Roniel: [3, 1, 2, 4], "Marcus Lee": [5, 6], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] });
   const [leadAssignmentRep, setLeadAssignmentRep] = useState("Roniel");
   const [leadAssignmentCount, setLeadAssignmentCount] = useState(1);
   const [managedTeams, setManagedTeams] = useState<{ id: string; name: string; reps: string[] }[]>(() => {
@@ -247,7 +235,29 @@ export default function Home() {
   const canViewCompensation = isOwner || isTeamLeader;
   const nav = isOwner ? appNav : isTeamLeader ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
   const show = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(""), 2400); };
-  const rememberCall = () => setCalledLeadIndexes((items) => [leadIndex, ...items.filter((index) => index !== leadIndex)]);
+  const dialsToday = callsMade[accountName] ?? 0;
+  const dailyPacePercent = `${Math.min(100, Math.round((dialsToday / dailyDialTarget) * 100))}%`;
+  const countCall = () => setCallsMade((counts) => ({ ...counts, [accountName]: (counts[accountName] ?? 0) + 1 }));
+  const markCalled = (called: number) => setCalledLeadIndexes((items) => [called, ...items.filter((index) => index !== called)]);
+  const rememberCall = () => markCalled(leadIndex);
+  const logOutcome = (lead: number, outcome: string) => setLeadOutcomes((items) => ({ ...items, [lead]: outcome }));
+  // Returns a message when the order can't be saved, or "" when it was.
+  const submitSale = (sale: NewSale) => {
+    const taken = submittedOrders.map((order) => order.id.toLowerCase());
+    let nextNumber = 10500 + submittedOrders.length;
+    while (taken.includes(`ag-${nextNumber}`)) nextNumber += 1;
+    const id = sale.orderNumber.trim() || `AG-${nextNumber}`;
+    if (taken.includes(id.toLowerCase())) return `Order ${id} is already in the list. Check the number.`;
+    const customer = leads[sale.leadIndex];
+    setSubmittedOrders((orders) => [{ customer: customer.name, id, packageName: sale.packageName, wifi: sale.wifi, security: sale.security, rep: accountName, status: "Install scheduled", install: shortDay(sale.installDate), installDate: sale.installDate, submittedAt: Date.now() }, ...orders]);
+    markCalled(sale.leadIndex);
+    logOutcome(sale.leadIndex, "Sold");
+    setSaleFormOpen(false);
+    setTab("Orders");
+    show(`Order ${id} submitted for ${customer.name}`);
+    return "";
+  };
+  const signOut = () => { setIsAuthenticated(false); setUsername(""); setPassword(""); setLoginError(""); setNotice(""); setTab("Dashboard"); };
   const openSaleSubmission = () => {
     rememberCall();
     setSaleLeadIndex(leadIndex);
@@ -269,7 +279,7 @@ export default function Home() {
     show(`${indexes.length} lead${indexes.length === 1 ? "" : "s"} assigned to ${leadAssignmentRep}`);
   };
   const saleContactIndexes = [leadIndex, ...calledLeadIndexes.filter((index) => index !== leadIndex)];
-  const metrics = useMemo(() => [["Dials today", String(dialsToday), "0%", "→"], ["Conversations", "0", "0% connect", "→"], ["Scheduled installs", "0", "0 today", "→"], ["Potential commission", "$0", "0 installs", "→"]], []);
+  const metrics = useMemo(() => [["Dials today", String(dialsToday), "0%", "→"], ["Conversations", "0", "0% connect", "→"], ["Scheduled installs", "0", "0 today", "→"], ["Potential commission", "$0", "0 installs", "→"]], [dialsToday]);
 
   useEffect(() => {
     if (tab !== "Calendar") return;
@@ -312,6 +322,7 @@ export default function Home() {
     return <main className="login-page"><section className="login-panel"><div className="login-brand"><span className="brand-mark">Λ</span><span>AGENT<span className="brand-dot">.</span></span></div><div className="login-copy"><p className="eyebrow">AGENT DIAL</p><h1>Welcome back.</h1><p>Sign in to your operations workspace.</p></div><form onSubmit={signIn}><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Enter username" /></label><label>Password<input autoComplete="current-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="Enter password" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit">Sign in to AGENT Dial →</button></form><p className="demo-note">Demo admin: <b>Agent</b> / <b>000</b><br/>Demo Sales Rep: <b>roniel</b> / <b>000</b><br/>Demo Team Leader: <b>marcus</b> / <b>000</b></p></section><aside className="login-art"><div className="art-grid"/><div className="art-copy"><p className="eyebrow">ONE PLATFORM. ONE PACE.</p><h2>Every lead,<br/>moving forward.</h2><p>Dial, schedule, install, and grow—all from the AGENT command center.</p></div></aside></main>;
   }
 
+  const renderTab = () => {
   if (tab === "Operations") {
     return <><OperationsView setTab={setTab} accountName={accountName} assignedRole={assignedRole} submittedOrders={submittedOrders} statusOverrides={orderStatusOverrides} setStatusOverrides={setOrderStatusOverrides} leadHistory={leadHistory} notifications={notifications} show={show} />{notice && <div className="toast">✓ {notice}</div>}</>;
   }
@@ -402,11 +413,11 @@ export default function Home() {
             <section className="panel pacing"><div className="panel-title"><div><p className="eyebrow">DAILY PACING</p><h2>Keep the momentum.</h2></div><button className="plain-button" onClick={() => show("Daily activity report ready")}>View report →</button></div><div className="pace-row"><div className="ring" style={{ background: `conic-gradient(var(--blue) ${dailyPacePercent}, #e8edf4 0)` }}><b>{dialsToday}</b><span>/ {dailyDialTarget}</span></div><div className="pace-copy"><strong>{Math.max(0, dailyDialTarget - dialsToday)} dials to reach today’s target</strong><p>Start dialing to see your pace for today.</p></div><div className="pace-stat"><strong>0:00</strong><span>avg. talk time</span></div></div><div className="progress"><span style={{ width: dailyPacePercent }}/></div><div className="progress-labels"><span>0</span><span>Target {dailyDialTarget}</span></div></section>
             <section className="panel team-performance"><div><p className="eyebrow">TEAM PERFORMANCE · THIS WEEK</p><h2>$0 in total commission</h2></div><div className="team-kpis"><span><b>0%</b> close percent</span><span><b>0%</b> install percent</span><button className="plain-button" onClick={() => setTab("Team")}>View team →</button></div></section>
 
-            <section className="panel leads-panel"><div className="panel-title"><div><p className="eyebrow">PRIORITY QUEUE</p><h2>Fresh leads, ready now.</h2></div><button className="plain-button" onClick={() => setTab("Leads")}>See all leads →</button></div><div className="lead-list">{leads.map((lead, i) => <button className="lead-row" onClick={() => { setLeadIndex(i); setTab("Dialer"); }} key={lead.name}><div className={`avatar ${i === 1 ? "violet" : i === 2 ? "green" : "blue"}`}>{lead.name.split(" ").map(n => n[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place} · {lead.time}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${lead.status === "Ready" ? "ready" : ""}`}>{lead.status}</span><span>›</span></button>)}</div></section>
+            <section className="panel leads-panel"><div className="panel-title"><div><p className="eyebrow">PRIORITY QUEUE</p><h2>Fresh leads, ready now.</h2></div><button className="plain-button" onClick={() => setTab("Leads")}>See all leads →</button></div><div className="lead-list">{leads.slice(0, 5).map((lead, i) => <button className="lead-row" onClick={() => { setLeadIndex(i); setTab("Dialer"); }} key={lead.name}><div className={`avatar ${i === 1 ? "violet" : i === 2 ? "green" : "blue"}`}>{lead.name.split(" ").map(n => n[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place} · {lead.time}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${lead.status === "Ready" ? "ready" : ""}`}>{lead.status}</span><span>›</span></button>)}</div></section>
           </div>
 
           <aside className="right-column">
-            <section className="dialer-card"><div className="dialer-head"><span className="live-dot"/> SIMULATED DIALER <button onClick={() => show("Dialer settings opened")}>⚙</button></div><div className="dialer-lead"><div className="avatar blue large">{currentLead.name.split(" ").map(n => n[0]).join("")}</div><div><p>UP NEXT · {pack.toUpperCase()}</p><h3>{currentLead.name}</h3><span>{currentLead.place}</span></div></div><div className="phone-number">{currentLead.phone}</div><div className="dialer-actions"><button className="skip" onClick={() => { setLeadIndex((leadIndex + 1) % leads.length); show("Lead skipped — next lead loaded"); }}>Skip</button><button className={dialing ? "call active-call" : "call"} onClick={() => { if (!dialing) rememberCall(); setDialing(!dialing); show(dialing ? "Call ended — outcome saved" : `Calling ${currentLead.name}…`); }}>{dialing ? "End call" : "◌  Start call"}</button></div><div className="call-note"><span>⌁</span><p><b>Address</b><br/>{currentLead.address}</p></div></section>
+            <section className="dialer-card"><div className="dialer-head"><span className="live-dot"/> SIMULATED DIALER <button onClick={() => show("Dialer settings opened")}>⚙</button></div><div className="dialer-lead"><div className="avatar blue large">{currentLead.name.split(" ").map(n => n[0]).join("")}</div><div><p>UP NEXT · {pack.toUpperCase()}</p><h3>{currentLead.name}</h3><span>{currentLead.place}</span></div></div><div className="phone-number">{currentLead.phone}</div><div className="dialer-actions"><button className="skip" onClick={() => { setLeadIndex((leadIndex + 1) % leads.length); show("Lead skipped — next lead loaded"); }}>Skip</button><button className={dialing ? "call active-call" : "call"} onClick={() => { if (!dialing) { rememberCall(); countCall(); } setDialing(!dialing); show(dialing ? "Call ended — outcome saved" : `Calling ${currentLead.name}…`); }}>{dialing ? "End call" : "◌  Start call"}</button></div><div className="call-note"><span>⌁</span><p><b>Address</b><br/>{currentLead.address}</p></div></section>
             <section className="panel appointments"><div className="panel-title"><div><p className="eyebrow">TODAY</p><h2>Appointments</h2></div><button className="plain-button" onClick={() => setTab("Calendar")}>Open calendar →</button></div><div className="appointment"><b>10:30</b><span className="appointment-dot blue-dot"/><div><strong>Site visit · Morgan Reed</strong><p>Appointment calendar</p></div></div><div className="appointment"><b>2:00</b><span className="appointment-dot orange-dot"/><div><strong>Install window · Diaz home</strong><p>Install calendar</p></div></div><button className="add-event" onClick={() => show("Event composer opened — demo mode")}>+ Add event</button></section>
           </aside>
         </div>
@@ -414,12 +425,28 @@ export default function Home() {
           <section className="panel page-toolbar"><div><p className="eyebrow">LIVE LEADS</p><h2>All active conversations.</h2></div><button className="new-lead" onClick={() => show("Lead list refreshed — demo data")}>Refresh leads</button></section>
           <section className="panel"><div className="panel-title"><div><p className="eyebrow">LEADS</p><h2>{leads.length} leads available</h2></div></div><div className="lead-list">{leads.map((lead, i) => <button className="lead-row" onClick={() => { setLeadIndex(i); setTab("Dialer"); }} key={lead.name}><div className={`avatar ${i === 1 ? "violet" : i === 2 ? "green" : "blue"}`}>{lead.name.split(" ").map(n => n[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place} · {lead.phone} · {lead.time}</span></div><span className="score">{lead.score}</span><span className={`status ${lead.status === "Ready" ? "ready" : ""}`}>{lead.status}</span><span>›</span></button>)}</div></section>
         </section> : tab === "Dialer" ? <section className="dialer-page">
-          <section className="dialer-card focus-dialer"><div className="dialer-head"><span className="live-dot"/> POWER DIALER · READY <button onClick={() => show("Dialer settings opened")}>⚙</button></div><div className="dialer-lead dialer-lead-large"><div className="avatar blue large">{currentLead.name.split(" ").map(n => n[0]).join("")}</div><div><p>LEAD SCORE {currentLead.score} · {currentLead.pack.toUpperCase()}</p><h3>{currentLead.name}</h3><span>{currentLead.place} · Homeowner · Requested quote</span></div></div><div className="contact-details"><div><small>PHONE</small><strong>{currentLead.phone}</strong></div><div><small>ADDRESS</small><strong>{currentLead.address}</strong></div></div><div className="dialer-actions"><button className="skip" onClick={() => { setLeadIndex((leadIndex + 1) % leads.length); show("Lead skipped — next lead loaded"); }}>Skip lead</button><button className={dialing ? "call active-call" : "call"} onClick={() => { if (!dialing) rememberCall(); setDialing(!dialing); show(dialing ? "Call ended — outcome saved" : `Calling ${currentLead.name}…`); }}>{dialing ? "End call" : "◌  Click to call"}</button></div></section>
-          <section className="panel outcome-panel"><p className="eyebrow">AFTER THE CALL</p><h2>Log an outcome</h2><div className="outcome-actions">{["Booked appointment", "Interested", "No answer", "Not qualified"].map(outcome => <button onClick={() => outcome === "Booked appointment" ? setAppointmentFormOpen(true) : show(`${outcome} saved for ${currentLead.name}`)} key={outcome}>{outcome}</button>)}</div>{appointmentFormOpen && <div className="appointment-modal"><form onSubmit={(event) => { event.preventDefault(); setAppointments((items) => [...items, { leadIndex, date: appointmentDate, time: appointmentTime }]); setAppointmentFormOpen(false); show(`Appointment booked for ${currentLead.name}`); }}><div><p className="eyebrow">BOOK APPOINTMENT</p><h3>{currentLead.name}</h3></div><label>Date<input type="date" value={appointmentDate} required onChange={(event) => setAppointmentDate(event.target.value)} /></label><label>Time<input type="time" value={appointmentTime} required onChange={(event) => setAppointmentTime(event.target.value)} /></label><div><button type="button" className="cancel-sale" onClick={() => setAppointmentFormOpen(false)}>Cancel</button><button type="submit" className="confirm-sale">Add to calendar</button></div></form></div>}<button className="submit-sale" onClick={openSaleSubmission}>Submit closed sale →</button></section>
+          <section className="dialer-card focus-dialer"><div className="dialer-head"><span className="live-dot"/> POWER DIALER · READY <button onClick={() => show("Dialer settings opened")}>⚙</button></div><div className="dialer-lead dialer-lead-large"><div className="avatar blue large">{currentLead.name.split(" ").map(n => n[0]).join("")}</div><div><p>LEAD SCORE {currentLead.score} · {currentLead.pack.toUpperCase()}</p><h3>{currentLead.name}</h3><span>{currentLead.place} · Homeowner · Requested quote</span></div></div><div className="contact-details"><div><small>PHONE</small><strong>{currentLead.phone}</strong></div><div><small>ADDRESS</small><strong>{currentLead.address}</strong></div></div><div className="dialer-actions"><button className="skip" onClick={() => { setLeadIndex((leadIndex + 1) % leads.length); show("Lead skipped — next lead loaded"); }}>Skip lead</button><button className={dialing ? "call active-call" : "call"} onClick={() => { if (!dialing) { rememberCall(); countCall(); } setDialing(!dialing); show(dialing ? "Call ended — outcome saved" : `Calling ${currentLead.name}…`); }}>{dialing ? "End call" : "◌  Click to call"}</button></div></section>
+          <section className="panel outcome-panel"><p className="eyebrow">AFTER THE CALL</p><h2>Log an outcome</h2><div className="outcome-actions">{["Booked appointment", "Interested", "No answer", "Not qualified"].map(outcome => <button onClick={() => outcome === "Booked appointment" ? setAppointmentFormOpen(true) : (logOutcome(leadIndex, outcome), show(`${outcome} saved for ${currentLead.name}`))} key={outcome}>{outcome}</button>)}</div>{appointmentFormOpen && <div className="appointment-modal"><form onSubmit={(event) => { event.preventDefault(); setAppointments((items) => [...items, { leadIndex, date: appointmentDate, time: appointmentTime }]); logOutcome(leadIndex, "Booked"); setAppointmentFormOpen(false); show(`Appointment booked for ${currentLead.name}`); }}><div><p className="eyebrow">BOOK APPOINTMENT</p><h3>{currentLead.name}</h3></div><label>Date<input type="date" value={appointmentDate} required onChange={(event) => setAppointmentDate(event.target.value)} /></label><label>Time<input type="time" value={appointmentTime} required onChange={(event) => setAppointmentTime(event.target.value)} /></label><div><button type="button" className="cancel-sale" onClick={() => setAppointmentFormOpen(false)}>Cancel</button><button type="submit" className="confirm-sale">Add to calendar</button></div></form></div>}<button className="submit-sale" onClick={openSaleSubmission}>Submit closed sale →</button></section>
         </section> : tab === "Calendar" ? <section className="page-stack"><section className="panel calendar-head"><div><p className="eyebrow">OCTOBER 2024</p><h2>Appointments & installations.</h2></div><button className="new-lead" onClick={() => show("Event composer opened — demo mode")}>+ Add event</button></section><section className="calendar-layout"><article className="panel calendar-month"><div className="month-title"><button onClick={() => show("Previous month — demo mode")}>‹</button><h2>October 2024</h2><button onClick={() => show("Next month — demo mode")}>›</button></div><div className="weekday-row">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(day => <span key={day}>{day}</span>)}</div><div className="month-grid">{calendarDays.map((day, i) => <button key={`${day}-${i}`} className={`day-cell ${day === "12" ? "today" : ""}`} onClick={() => day && show(`${day} October selected`)}>{day && <><b>{day}</b><div>{(calendarEvents[day] || []).map(event => <span className={event.type} key={event.label}>{event.label}</span>)}</div></>}</button>)}</div></article><aside className="panel day-agenda"><p className="eyebrow">SATURDAY, OCTOBER 12</p><h2>Today’s schedule</h2><div className="agenda-item appointment-item"><time>10:30<br/><span>AM</span></time><div><strong>Site visit · Morgan Reed</strong><p>245 Pinehurst Dr · 45 min</p><small>Appointment calendar</small></div></div><div className="agenda-item install-item"><time>2:00<br/><span>PM</span></time><div><strong>Install · Diaz home</strong><p>Crew 3 · Confirmed arrival</p><small>Install calendar</small></div></div><div className="agenda-item appointment-item"><time>4:15<br/><span>PM</span></time><div><strong>Estimate review · Toni King</strong><p>Video call · 30 min</p><small>Appointment calendar</small></div></div><button className="add-event" onClick={() => show("Event composer opened — demo mode")}>+ Add calendar event</button><div className="calendar-legend"><span><i className="blue-dot"/> Appointment</span><span><i className="orange-dot"/> Install</span></div></aside></section></section> : tab === "Orders" ? <section className="page-stack"><section className="panel page-toolbar"><div><p className="eyebrow">FULFILLMENT PIPELINE</p><h2>Orders & install status.</h2></div><button className="plain-button" onClick={() => show("Order export prepared — demo mode")}>Export orders →</button></section><section className="panel order-table"><div className="order-row order-label"><span>Customer</span><span>Order</span><span>Status</span><span>Install</span><span>Value</span></div>{[["Diaz home","AG-10482","Install scheduled","Oct 12","$12,480"],["Morgan Reed","AG-10477","Deposit received","Oct 15","$9,960"],["Toni King","AG-10469","Proposal sent","Awaiting","$14,200"]].map(([customer, id, status, date, value]) => <button className="order-row" onClick={() => show(`${id} opened — demo mode`)} key={id}><strong>{customer}</strong><span>{id}</span><span className={status === "Install scheduled" ? "status ready" : "status"}>{status}</span><span>{date}</span><b>{value}</b></button>)}</section></section> : <section className="page-stack"><section className="panel page-toolbar"><div><p className="eyebrow">WEEKLY PERFORMANCE</p><h2>Team leaderboard.</h2></div><button className="plain-button" onClick={() => show("Leaderboard period changed to this week")}>This week ⌄</button></section><section className="panel team-board"><div className="team-labels"><span>Rank</span><span>Agent</span><span>Appointments</span><span>Revenue</span><span>Close rate</span></div>{team.map(([rank, name, initial, wins, revenue, rate, color]) => <div className="team-row" key={name}><span className="rank">{rank}</span><div className={`avatar ${color}`}>{initial}</div><strong>{name}</strong><span>{wins}</span><span>{revenue}</span><b>{rate}</b></div>)}</section></section>}
       </section>
-      {saleFormOpen && <div className="sale-modal-backdrop"><form className="sale-modal" onSubmit={(event) => { event.preventDefault(); const customer = leads[saleLeadIndex]; const id = orderNumber.trim() || `AG-${String(10500 + submittedOrders.length)}`; setSubmittedOrders((orders) => [{ customer: customer.name, id, packageName: salePackage, wifi: saleWifi, security: saleSecurity, rep: accountName, status: "Install scheduled", install: new Date(`${installDate}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }), submittedAt: Date.now() }, ...orders]); setSaleFormOpen(false); setTab("Orders"); show(`Order ${id} submitted for ${customer.name}`); }}><div className="sale-modal-heading"><div><p className="eyebrow">CLOSED SALE SUBMISSION</p><h2>Submit a new order.</h2><p>The customer you just called is listed first.</p></div><button type="button" className="close-sale-modal" onClick={() => setSaleFormOpen(false)} aria-label="Close form">×</button></div><label>Customer<select value={saleLeadIndex} onChange={(event) => setSaleLeadIndex(Number(event.target.value))}>{saleContactIndexes.map((index) => <option key={index} value={index}>{leads[index].name} · {leads[index].phone}</option>)}</select></label><div className="sale-contact-card"><strong>{leads[saleLeadIndex].name}</strong><span>{leads[saleLeadIndex].address}</span></div><label>Fiber product<select value={salePackage} onChange={(event) => setSalePackage(event.target.value)}>{["1 Gig", "2 Gig", "5 Gig", "7 Gig"].map((item) => <option key={item}>{item}</option>)}</select></label><div className="add-on-grid"><label className="wifi-choice"><input type="checkbox" checked={saleWifi} onChange={(event) => setSaleWifi(event.target.checked)} /><span><b>Whole Home Wi-Fi</b><small>{isOwner ? `Owner payout only: +$${ownerWifiPay}` : "Added to the order"}</small></span></label><label className="wifi-choice"><input type="checkbox" checked={saleSecurity} onChange={(event) => setSaleSecurity(event.target.checked)} /><span><b>Wi-Fi Security</b><small>Added to the order</small></span></label></div><div className="sale-fields"><label>Install date<input type="date" value={installDate} required onChange={(event) => setInstallDate(event.target.value)} /></label><label>Order number<input value={orderNumber} onChange={(event) => setOrderNumber(event.target.value)} placeholder="AG-10500" /></label></div><p className="submitting-rep">Submitting sales rep: <b>{accountName}</b></p><div className="sale-modal-actions"><button type="button" className="cancel-sale" onClick={() => setSaleFormOpen(false)}>Cancel</button><button type="submit" className="confirm-sale">Submit order</button></div></form></div>}
+      {saleFormOpen && <div className="sale-modal-backdrop"><form className="sale-modal" onSubmit={(event) => { event.preventDefault(); const problem = submitSale({ leadIndex: saleLeadIndex, packageName: salePackage, wifi: saleWifi, security: saleSecurity, installDate, orderNumber }); if (problem) show(problem); }}><div className="sale-modal-heading"><div><p className="eyebrow">CLOSED SALE SUBMISSION</p><h2>Submit a new order.</h2><p>The customer you just called is listed first.</p></div><button type="button" className="close-sale-modal" onClick={() => setSaleFormOpen(false)} aria-label="Close form">×</button></div><label>Customer<select value={saleLeadIndex} onChange={(event) => setSaleLeadIndex(Number(event.target.value))}>{saleContactIndexes.map((index) => <option key={index} value={index}>{leads[index].name} · {leads[index].phone}</option>)}</select></label><div className="sale-contact-card"><strong>{leads[saleLeadIndex].name}</strong><span>{leads[saleLeadIndex].address}</span></div><label>Fiber product<select value={salePackage} onChange={(event) => setSalePackage(event.target.value)}>{["1 Gig", "2 Gig", "5 Gig", "7 Gig"].map((item) => <option key={item}>{item}</option>)}</select></label><div className="add-on-grid"><label className="wifi-choice"><input type="checkbox" checked={saleWifi} onChange={(event) => setSaleWifi(event.target.checked)} /><span><b>Whole Home Wi-Fi</b><small>{isOwner ? `Owner payout only: +$${ownerWifiPay}` : "Added to the order"}</small></span></label><label className="wifi-choice"><input type="checkbox" checked={saleSecurity} onChange={(event) => setSaleSecurity(event.target.checked)} /><span><b>Wi-Fi Security</b><small>Added to the order</small></span></label></div><div className="sale-fields"><label>Install date<input type="date" value={installDate} required onChange={(event) => setInstallDate(event.target.value)} /></label><label>Order number<input value={orderNumber} onChange={(event) => setOrderNumber(event.target.value)} placeholder="AG-10500" /></label></div><p className="submitting-rep">Submitting sales rep: <b>{accountName}</b></p><div className="sale-modal-actions"><button type="button" className="cancel-sale" onClick={() => setSaleFormOpen(false)}>Cancel</button><button type="submit" className="confirm-sale">Submit order</button></div></form></div>}
       {notice && <div className="toast">✓ {notice}</div>}
     </main>
   );
+  };
+
+  if (!isPhone) return renderTab();
+
+  return <PhoneApp
+    key={accountName}
+    tab={tab} setTab={setTab} nav={nav} accountName={accountName} assignedRole={assignedRole}
+    leads={leads} assignments={leadAssignments} called={calledLeadIndexes} outcomes={leadOutcomes} dials={dialsToday}
+    startCall={(index) => { markCalled(index); countCall(); }} logOutcome={logOutcome}
+    appointments={appointments} bookAppointment={(appointment) => setAppointments((items) => [...items, appointment])}
+    orders={submittedOrders.map((order) => ({ ...order, status: orderStatusOverrides[order.id] ?? order.status }))} submitSale={submitSale}
+    calendarMode={calendarMode} setCalendarMode={setCalendarMode}
+    teams={managedTeams}
+    assignRep={leadAssignmentRep} setAssignRep={setLeadAssignmentRep} assignCount={leadAssignmentCount} setAssignCount={setLeadAssignmentCount} assignLeads={assignLeads}
+    show={show} notice={notice} signOut={signOut} fallback={renderTab}
+  />;
 }
