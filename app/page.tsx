@@ -19,7 +19,7 @@ import "./orders-dashboard.css";
 import "./operations.css";
 import { PhoneApp, useIsPhone, Navigation, appNav } from "./phone";
 import type { NewSale } from "./phone";
-import { teamCompensation, overrideRate, orderStatuses, DAILY_DIAL_TARGET, formatMoney, fromKey, orderProfit, orderWeek, ownerWifiPay, sellerPayout, shortDay, todayKey, weekLabel, weekStart } from "./rules";
+import { stackPayout, teamLeaders, teamCompensation, overrideRate, orderStatuses, DAILY_DIAL_TARGET, formatMoney, fromKey, orderProfit, orderWeek, ownerWifiPay, sellerPayout, shortDay, todayKey, weekLabel, weekStart } from "./rules";
 import type { Order } from "./rules";
 
 const leads = [
@@ -53,20 +53,9 @@ const calendarEvents: Record<string, { label: string; type: "appointment" | "ins
   "18": [{ label: "Follow-up · James", type: "appointment" }],
   "23": [{ label: "Install · Vaughn", type: "install" }],
 };
-const teamsData = [
-  { name: "Team Alpha", commission: "$0" },
-  { name: "Team Elite", commission: "$0" },
-  { name: "Team Apex", commission: "$0" },
-];
 const payPlans = {
   Owner: [["1 Gig", "$500"], ["2 Gig", "$525"], ["5 Gig", "$550"], ["7 Gig", "$575"]],
   "Sales Rep": [["1 Gig", "$150"], ["2 Gig", "$200"], ["5 Gig", "$250"], ["7 Gig", "$300"]],
-};
-const teamInstallTotals: Record<string, number> = { "Team Alpha": 0, "Team Elite": 0, "Team Apex": 0 };
-const teamFinances: Record<string, { leader: string; reps: [string, number, number][] }> = {
-  "Team Alpha": { leader: "Marcus Lee", reps: [["Marcus Lee", 0, 0], ["Nia Hart", 0, 0], ["Alex Morgan", 0, 0], ["Reese Nguyen", 0, 0]] },
-  "Team Elite": { leader: "Jordan Blake", reps: [["Jordan Blake", 0, 0], ["Cameron Ross", 0, 0], ["Taylor James", 0, 0], ["Morgan Hill", 0, 0]] },
-  "Team Apex": { leader: "Casey Rivers", reps: [["Casey Rivers", 0, 0], ["Sam Carter", 0, 0], ["Jamie Grant", 0, 0], ["Drew Adams", 0, 0]] },
 };
 const dailyDialTarget = DAILY_DIAL_TARGET;
 
@@ -155,18 +144,38 @@ function InstallLeaderboardView({ setTab, accountName, assignedRole, managedTeam
   return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Leaderboard" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">INSTALLS</p><h1>Leaderboard.</h1><p className="subtitle">Ranked by completed installs, with scheduled installs alongside.</p></div></header><section className="agent-total"><div><p className="eyebrow">AGENT · ALL TEAMS</p><h2>{totalInstalls} completed installs · {totalScheduled} scheduled</h2><p>{allReps.length} reps across {managedTeams.length} teams.</p></div><span>COMPLETED<br/><b>+ SCHEDULED</b></span></section>{isOwner && <section className="panel team-manager"><div><p className="eyebrow">TEAM SETUP</p><h2>Rename teams.</h2></div><div className="editable-team-list">{managedTeams.map((team) => <div key={team.id}><input aria-label={`${team.name} name`} value={team.name} onChange={(event) => setManagedTeams((items) => items.map((item) => item.id === team.id ? { ...item, name: event.target.value } : item))} /><span>{team.reps.length} reps</span><p className="team-rep-names">{team.reps.length ? team.reps.join(", ") : "No reps yet"}</p></div>)}</div></section>}<section className="leaderboard-layout"><article className="panel"><div className="panel-title"><div><p className="eyebrow">TEAMS</p><h2>Top 3 teams.</h2></div></div><div className="install-team-head"><span>Rank</span><span>Team</span><span>Reps</span><span>Scheduled</span><span>Installs</span></div>{teamRankings.slice(0, 3).map((team, index) => <div className="install-team-row" key={team.id}><span className="rank">{String(index + 1).padStart(2, "0")}</span><span className="team-rank-badge">{team.name[0]}</span><strong>{team.name}</strong><span>{team.reps.length} reps</span><span className="scheduled-count">{team.scheduled}</span><b>{team.installs}</b></div>)}</article><article className="panel"><div className="panel-title"><div><p className="eyebrow">INDIVIDUAL REPS</p><h2>Top 5 reps.</h2></div></div><div className="install-rank-head"><span>Rank</span><span>Rep</span><span>Team</span><span>Scheduled</span><span>Installs</span></div>{individualRankings.slice(0, 5).map((rep, index) => <div className="install-rank-row" key={rep.name}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div className="avatar blue">{rep.name.split(" ").map((part) => part[0]).join("")}</div><strong>{rep.name}</strong><span>{rep.team}</span><span className="scheduled-count">{rep.scheduled}</span><b>{rep.installs}</b></div>)}</article></section></section></main>;
 }
 
-function OperationsView({ repAssignment, setTab, accountName, assignedRole, submittedOrders, updateStatus, leadHistory, notifications, show }: { repAssignment: React.ReactNode; setTab: (tab: string) => void; accountName: string; assignedRole: string; submittedOrders: Order[]; updateStatus: (id: string, status: Order["status"]) => void; leadHistory: string[]; notifications: string[]; show: (message: string) => void }) {
+function OperationsView({ repAssignment, setTab, accountName, assignedRole, submittedOrders, updateStatus, leadHistory, notifications, show }: { repAssignment: React.ReactNode; setTab: (tab: string) => void; accountName: string; assignedRole: string; submittedOrders: Order[]; updateStatus: (id: string, status: Order["status"], date?: string) => void; leadHistory: string[]; notifications: string[]; show: (message: string) => void }) {
   const isOwner = assignedRole === "Owner";
   const navItems = isOwner ? appNav : assignedRole === "Sales Team Leader" ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [rescheduling, setRescheduling] = useState<string | null>(null);
   const orders = submittedOrders.filter((order) => isOwner || order.rep === accountName).filter((order) => (statusFilter === "All" || order.status === statusFilter) && `${order.customer} ${order.rep} ${order.id}`.toLowerCase().includes(search.toLowerCase()));
   return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Operations" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">OPERATIONS CENTER</p><h1>Workflow tools.</h1><p className="subtitle">Track fulfillment, assignments, and team activity.</p></div>{isOwner && <button className="new-lead" onClick={() => show("Payroll report exported — demo mode")}>Export payroll report</button>}</header>
     {isOwner && <section className="panel team-manager">
       <div><p className="eyebrow">TEAM SETUP</p><h2>Assign a rep to a team</h2></div>
       {repAssignment}
     </section>}
-    <section className="operations-grid"><article className="panel"><div className="panel-title"><div><p className="eyebrow">INSTALL WORKFLOW</p><h2>Order status control.</h2></div></div><div className="operation-filters"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer, rep, or order" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></div>{orders.map((order) => <div className="operation-order" key={order.id}><div><strong>{order.customer}</strong><small>{order.id} · {order.rep}</small></div><span>{order.packageName}</span>{isOwner ? <select aria-label={`Status for ${order.id}`} value={order.status} onChange={(event) => { updateStatus(order.id, event.target.value as Order["status"]); show(`${order.id} updated to ${event.target.value}`); }}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select> : <span className={order.status === "Installed" ? "status ready" : "status"}>{order.status}</span>}</div>)}{!orders.length && <div className="empty-calendar"><span>○</span><p>{submittedOrders.length ? "No orders match these filters." : "Submitted orders will appear here."}</p></div>}</article><article className="panel"><div className="panel-title"><div><p className="eyebrow">NOTIFICATIONS</p><h2>Recent activity.</h2></div></div><div className="activity-list">{notifications.map((item, index) => <p key={`${item}-${index}`}><i/> {item}</p>)}</div><div className="panel-title operations-history-title"><div><p className="eyebrow">LEAD ASSIGNMENT HISTORY</p><h2>Latest changes.</h2></div></div><div className="activity-list">{leadHistory.length ? leadHistory.map((item, index) => <p key={`${item}-${index}`}><i/> {item}</p>) : <p className="muted-activity">No lead assignments yet.</p>}</div></article></section></section></main>;
+    <section className="operations-grid"><article className="panel"><div className="panel-title"><div><p className="eyebrow">INSTALL WORKFLOW</p><h2>Order status control.</h2></div></div><div className="operation-filters"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer, rep, or order" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></div>{orders.map((order) => <div className="operation-order" key={order.id}><div><strong>{order.customer}</strong><small>{order.id} · {order.rep}</small></div><span>{order.packageName}</span>{isOwner ? rescheduling === order.id ? (
+      <form style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }} onSubmit={(event) => {
+        event.preventDefault();
+        const date = String(new FormData(event.currentTarget).get("date"));
+        updateStatus(order.id, "Pending Install", date);
+        setRescheduling(null);
+        show(`${order.id} rescheduled for ${shortDay(date)}`);
+      }}>
+        <label>New install date<input type="date" name="date" min={todayKey()} required /></label>
+        <button className="new-lead" type="submit">Save date</button>
+        <button type="button" className="plain-button" onClick={() => setRescheduling(null)}>Cancel</button>
+      </form>
+    ) : (
+      <select aria-label={`Status for ${order.id}`} value={order.status} onChange={(event) => {
+        const status = event.target.value as Order["status"];
+        if (status === "Pending Install") return setRescheduling(order.id);
+        updateStatus(order.id, status);
+        show(`${order.id} updated to ${status}`);
+      }}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select>
+    ) : <span className={order.status === "Installed" ? "status ready" : "status"}>{order.status}</span>}</div>)}{!orders.length && <div className="empty-calendar"><span>○</span><p>{submittedOrders.length ? "No orders match these filters." : "Submitted orders will appear here."}</p></div>}</article><article className="panel"><div className="panel-title"><div><p className="eyebrow">NOTIFICATIONS</p><h2>Recent activity.</h2></div></div><div className="activity-list">{notifications.map((item, index) => <p key={`${item}-${index}`}><i/> {item}</p>)}</div><div className="panel-title operations-history-title"><div><p className="eyebrow">LEAD ASSIGNMENT HISTORY</p><h2>Latest changes.</h2></div></div><div className="activity-list">{leadHistory.length ? leadHistory.map((item, index) => <p key={`${item}-${index}`}><i/> {item}</p>) : <p className="muted-activity">No lead assignments yet.</p>}</div></article></section></section></main>;
 }
 
 function SplitCalendarView({ setTab, nav, accountName, assignedRole, appointments, submittedOrders, calendarMode, setCalendarMode }: { setTab: (tab: string) => void; nav: string[]; accountName: string; assignedRole: string; appointments: { leadIndex: number; date: string; time: string }[]; submittedOrders: Order[]; calendarMode: "appointments" | "installs"; setCalendarMode: (mode: "appointments" | "installs") => void }) {
@@ -183,18 +192,19 @@ function SplitCalendarView({ setTab, nav, accountName, assignedRole, appointment
   return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={nav} active="Calendar" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">LIVE CALENDAR</p><h1>{title}.</h1><p className="subtitle">{calendarMode === "appointments" ? "Follow-ups booked from the Dialer." : "Install dates created from submitted orders."}</p></div></header><section className="calendar-switch"><button className={calendarMode === "appointments" ? "selected" : ""} onClick={() => setCalendarMode("appointments")}><i>◷</i><span>Appointments</span></button><button className={calendarMode === "installs" ? "selected" : ""} onClick={() => setCalendarMode("installs")}><i>⌂</i><span>Scheduled installs</span></button></section><section className="calendar-layout"><article className="panel calendar-month"><div className="month-title"><span/><h2>{monthTitle}</h2><span/></div><div className="weekday-row">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day) => <span key={day}>{day}</span>)}</div><div className="month-grid">{calendarCells.map((day, index) => { const cellKey = day > 0 && day <= monthDays ? `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` : ""; const items = activeItems.filter((item) => dateKey(item.date) === cellKey); return <div key={`${day}-${index}`} className={`day-cell ${cellKey === todayKey ? "today" : ""}`}>{cellKey && <><b>{day}</b><div>{items.map((item) => <span className={calendarMode === "appointments" ? "appointment" : "install"} key={`${item.name}-${item.time}`}>{item.time} · {item.name.split(" ")[0]}</span>)}</div></>}</div>; })}</div></article><aside className="panel day-agenda"><p className="eyebrow">{title.toUpperCase()}</p><h2>{activeItems.length ? `Upcoming ${title.toLowerCase()}` : `No ${title.toLowerCase()} yet.`}</h2>{activeItems.length ? activeItems.sort((a, b) => a.date.getTime() - b.date.getTime()).map((item) => <div className={`agenda-item ${calendarMode === "appointments" ? "appointment-item" : "install-item"}`} key={`${item.name}-${item.time}`}><time>{item.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}<br/><span>{item.time}</span></time><div><strong>{calendarMode === "appointments" ? "Appointment" : "Install"} · {item.name}</strong><p>{item.detail}</p><small>{calendarMode === "appointments" ? "Booked from Dialer" : "Submitted order"}</small></div></div>) : <div className="empty-calendar"><span>○</span><p>{calendarMode === "appointments" ? "Book an appointment from the Dialer and it will appear here." : "Submit an order with an install date and it will appear here."}</p></div>}</aside></section></section></main>;
 }
 
-function CompensationFinanceTeamOverride({ selectedTeam, setSelectedTeam, setTab, accountName, assignedRole }: { selectedTeam: string; setSelectedTeam: (team: string) => void; setTab: (tab: string) => void; accountName: string; assignedRole: string }) {
-  const teamData = teamsData.find((item) => item.name === selectedTeam) ?? teamsData[0];
-  const finance = teamFinances[teamData.name];
-  const installs = teamInstallTotals[teamData.name];
-  const leaderInstalls = finance.reps.find(([name]) => name === finance.leader)?.[1] ?? 0;
+function CompensationFinanceTeamOverride({ teams, orders, selectedTeam, setSelectedTeam, setTab, accountName, assignedRole }: { teams: { id: string; name: string; reps: string[] }[]; orders: Order[]; selectedTeam: string; setSelectedTeam: (team: string) => void; setTab: (tab: string) => void; accountName: string; assignedRole: string }) {
+  const teamsData = teams.map((team) => {
+    const leader = team.reps.find((rep) => teamLeaders.includes(rep)) ?? "";
+    return { ...team, leader, ...teamCompensation(team.reps, leader, orders) };
+  });
+  const teamData = teamsData.find((team) => team.name === selectedTeam) ?? teamsData[0];
+  const { leader, rows, installs, leaderInstalls, compensationTotal: repPayout, overrideTotal: teamOverride } = teamData;
   const teamMemberInstalls = installs - leaderInstalls;
-  const repPayout = finance.reps.reduce((sum, [, , compensation]) => sum + compensation, 0);
-  const teamOverride = teamMemberInstalls * overrideRate;
-  const stackTotal = 0;
+  const stackTotal = orders.filter((order) => order.status === "Installed" && teamData.reps.includes(order.rep))
+    .reduce((sum, order) => sum + stackPayout(order), 0);
   const grossProfit = stackTotal - repPayout - teamOverride;
   const money = (amount: number) => `$${amount.toLocaleString()}`;
-  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={appNav} active="Compensation" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">COMPENSATION VIEW</p><h1>Team override finances.</h1><p className="subtitle">Overrides are based on team-member installs only—not the leader’s own sales.</p></div></header><section className="team-switcher">{teamsData.map((team) => <button key={team.name} className={team.name === teamData.name ? "selected" : ""} onClick={() => setSelectedTeam(team.name)}><span>{team.name}</span><small>{team.commission} commission</small></button>)}</section><section className="leader-banner"><div><p className="eyebrow">TEAM LEADER · {finance.leader.toUpperCase()}</p><h2>{teamMemberInstalls} team-member installs eligible for override</h2><p>The leader’s {leaderInstalls} personal installs are excluded from their team override calculation.</p></div><div><small>TEAM OVERRIDE PAYOUT</small><strong>{money(teamOverride)}</strong><span>{overrideRate ? `${money(overrideRate)} × ${teamMemberInstalls} team installs` : "Override unlocks at 60 team installs"}</span></div></section><section className="finance-kpis"><article><p>Stack payout</p><strong>{money(stackTotal)}</strong><span>Owner payout for this team’s orders</span></article><article><p>Rep compensation paid</p><strong>{money(repPayout)}</strong><span>Personal sales compensation</span></article><article><p>Team override payout</p><strong>{money(teamOverride)}</strong><span>Team-member installs only</span></article><article className="profit-card"><p>AGENT profit</p><strong>{money(grossProfit)}</strong><span>Stack payout less rep payouts and team override</span></article></section><section className="panel rep-comp-table"><div className="panel-title"><div><p className="eyebrow">INDIVIDUAL REP PAYOUTS</p><h2>Completed installs & compensation.</h2></div><span className="table-note">Leader override excludes personal installs</span></div><div className="rep-comp-head"><span>Sales rep</span><span>Completed installs</span><span>Compensation paid</span></div>{finance.reps.map(([name, installCount, compensation], index) => <div className="rep-comp-row" key={name}><div><span className="rank">0{index + 1}</span><div className={`avatar ${index === 1 ? "violet" : index === 2 ? "orange" : "blue"}`}>{name.split(" ").map((part) => part[0]).join("")}</div><strong>{name}{name === finance.leader && <small>Team leader · personal installs excluded</small>}</strong></div><b>{installCount}</b><strong>{money(compensation)}</strong></div>)}</section></section></main>;
+  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={appNav} active="Compensation" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">COMPENSATION VIEW</p><h1>Team override finances.</h1><p className="subtitle">Overrides are based on team-member installs only—not the leader’s own sales.</p></div></header><section className="team-switcher">{teamsData.map((team) => <button key={team.name} className={team.name === teamData.name ? "selected" : ""} onClick={() => setSelectedTeam(team.name)}><span>{team.name}</span><small>{money(team.compensationTotal)} commission</small></button>)}</section><section className="leader-banner"><div><p className="eyebrow">TEAM LEADER · {leader.toUpperCase() || "UNASSIGNED"}</p><h2>{teamMemberInstalls} team-member installs eligible for override</h2><p>The leader’s {leaderInstalls} personal installs are excluded from their team override calculation.</p></div><div><small>TEAM OVERRIDE PAYOUT</small><strong>{money(teamOverride)}</strong><span>{overrideRate ? `${money(overrideRate)} × ${teamMemberInstalls} team installs` : "Override unlocks at 60 team installs"}</span></div></section><section className="finance-kpis"><article><p>Stack payout</p><strong>{money(stackTotal)}</strong><span>Owner payout for this team’s orders</span></article><article><p>Rep compensation paid</p><strong>{money(repPayout)}</strong><span>Personal sales compensation</span></article><article><p>Team override payout</p><strong>{money(teamOverride)}</strong><span>Team-member installs only</span></article><article className="profit-card"><p>AGENT profit</p><strong>{money(grossProfit)}</strong><span>Stack payout less rep payouts and team override</span></article></section><section className="panel rep-comp-table"><div className="panel-title"><div><p className="eyebrow">INDIVIDUAL REP PAYOUTS</p><h2>Completed installs & compensation.</h2></div><span className="table-note">Leader override excludes personal installs</span></div><div className="rep-comp-head"><span>Sales rep</span><span>Completed installs</span><span>Compensation paid</span></div>{rows.map(({ name, installCount, payout: compensation }, index) => <div className="rep-comp-row" key={name}><div><span className="rank">0{index + 1}</span><div className={`avatar ${index === 1 ? "violet" : index === 2 ? "orange" : "blue"}`}>{name.split(" ").map((part) => part[0]).join("")}</div><strong>{name}{name === leader && <small>Team leader · personal installs excluded</small>}</strong></div><b>{installCount}</b><strong>{money(compensation)}</strong></div>)}</section></section></main>;
 }
 
 export default function Home() {
@@ -222,7 +232,7 @@ export default function Home() {
   const [orderNumber, setOrderNumber] = useState("");
   const [submittedOrders, setSubmittedOrders] = useState<Order[]>([]);
   const [appointments, setAppointments] = useState<{ leadIndex: number; date: string; time: string }[]>([]);
-  const [leadOutcomes, setLeadOutcomes] = useState<Record<number, string>>({});
+  const [leadOutcomes, setLeadOutcomes] = useState<Record<number, { value: string; at: number }>>({});
   const [callsMade, setCallsMade] = useState<Record<string, number>>({});
   const [appointmentFormOpen, setAppointmentFormOpen] = useState(false);
   const [appointmentDate, setAppointmentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -239,14 +249,21 @@ export default function Home() {
   useEffect(() => { window.localStorage.setItem("agent-dial-teams", JSON.stringify(managedTeams)); }, [managedTeams]);
   const [teamAssignmentRep, setTeamAssignmentRep] = useState("Roniel");
   const [teamAssignmentTarget, setTeamAssignmentTarget] = useState("alpha");
-  const updateStatus = (id: string, status: Order["status"]) => {
-    setSubmittedOrders((orders) => orders.map((order) => order.id === id ? { ...order, status } : order));
+  const updateStatus = (id: string, status: Order["status"], date?: string) => {
+    const statusChangedAt = Date.now();
+    setSubmittedOrders((orders) => orders.map((order) => order.id === id ? {
+      ...order, status, statusChangedAt, ...(date && { installDate: date, install: shortDay(date) }),
+    } : order));
   };
   const visibleOrders = submittedOrders.filter((order) => assignedRole === "Owner" || order.rep === accountName);
   const pending = visibleOrders.filter((order) => order.status === "Pending Install");
   // Apply oldest first so the latest sale determines each lead's status.
-  const outcomes = { ...leadOutcomes };
-  for (const order of [...visibleOrders].reverse()) outcomes[order.leadIndex] = order.status;
+  const outcomes: Record<number, string> = {};
+  for (const [index, call] of Object.entries(leadOutcomes)) outcomes[Number(index)] = call.value;
+  for (const order of [...visibleOrders].reverse()) {
+    const call = leadOutcomes[order.leadIndex];
+    outcomes[order.leadIndex] = call && call.at > (order.statusChangedAt ?? order.submittedAt) ? call.value : order.status;
+  }
   const trackedLeads = leads.map((lead, index) => ({ ...lead, status: outcomes[index] ?? lead.status }));
   const [leadHistory, setLeadHistory] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<string[]>(["Operations workspace is ready."]);
@@ -263,7 +280,10 @@ export default function Home() {
   const countCall = () => setCallsMade((counts) => ({ ...counts, [accountName]: (counts[accountName] ?? 0) + 1 }));
   const markCalled = (called: number) => setCalledLeadIndexes((items) => [called, ...items.filter((index) => index !== called)]);
   const rememberCall = () => markCalled(leadIndex);
-  const logOutcome = (lead: number, outcome: string) => setLeadOutcomes((items) => ({ ...items, [lead]: outcome }));
+  const logOutcome = (lead: number, outcome: string) => {
+    const at = Date.now();
+    setLeadOutcomes((items) => ({ ...items, [lead]: { value: outcome, at } }));
+  };
   // Returns a message when the order can't be saved, or "" when it was.
   const submitSale = (sale: NewSale) => {
     const taken = submittedOrders.map((order) => order.id.toLowerCase());
@@ -404,7 +424,7 @@ export default function Home() {
   }
 
   if (tab === "Compensation" && isOwner) {
-    return <CompensationFinanceTeamOverride selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} setTab={setTab} accountName={accountName} assignedRole={assignedRole} />;
+    return <CompensationFinanceTeamOverride teams={managedTeams} orders={submittedOrders} selectedTeam={selectedTeam} setSelectedTeam={setSelectedTeam} setTab={setTab} accountName={accountName} assignedRole={assignedRole} />;
   }
 
   if (tab === "Compensation") {
