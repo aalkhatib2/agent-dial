@@ -49,18 +49,19 @@ npm run build
     package grid.
   - Sales Team Leader: $300 personal deal rate plus $25 per eligible team
     install.
-- Owner Orders view with seller, customer, package, status, rep pay, and
-  estimated AGENT order profit.
-- Payout totals for every role plus Owner monthly/yearly AGENT commission
-  summaries.
-- Install-based individual and team leaderboards, including an AGENT-wide
-  install total. Owners can rename teams and assign reps to them.
+- Orders view for the current week (Monday to Sunday) showing the commission
+  to be paid out. Reps and leaders see their own orders; Owners see every order
+  plus weekly AGENT profit.
+- AGENT order profit is the stack payout (Owner grid plus Wi-Fi) less the rep
+  payout.
+- Install-based leaderboards for every role: top 3 teams, then top 5 reps, with
+  an AGENT-wide install total that counts everyone. Owners can rename teams and assign reps to them.
 - Operations workspace with order search, status workflow, lead-assignment
   history, notifications, and demo payroll export.
 
 ## Current demo limitations
 
-All information resets on browser refresh. The current app is intentionally
+All stats start at zero, and all information resets on browser refresh. The current app is intentionally
 front-end/demo only. Production integration would need persistent data,
 authenticated accounts, permission enforcement on the server, audit history,
 and CRM/telephony/calendar connections.
