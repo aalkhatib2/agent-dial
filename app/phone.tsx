@@ -82,7 +82,7 @@ function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: number }) 
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>;
 }
 
-const tones: Record<string, string> = { Ready: "green", Interested: "green", Installed: "green", New: "blue", Booked: "blue", "Install scheduled": "blue", "Deposit received": "blue", "Follow up": "amber", "Proposal sent": "amber", "No answer": "amber" };
+const tones: Record<string, string> = { Ready: "green", Interested: "green", Installed: "green", New: "blue", Booked: "blue", "Pending Install": "blue", "Deposit received": "blue", "Follow up": "amber", "Proposal sent": "amber", "No answer": "amber" };
 
 function Chip({ text, tone }: { text: string; tone?: string }) {
   return <span className={`ph-chip ${tone ?? tones[text] ?? "grey"}`}>{text}</span>;
@@ -99,7 +99,7 @@ const orderDetail = (order: Order) => `${order.packageName}${order.wifi ? " + Wh
 
 const orderStatus = (order: Order, today: string) => {
   if (order.status === "Installed") return `Installed ${shortDay(order.installDate)}`;
-  if (order.status === "Install scheduled" && order.installDate) return order.installDate === today ? "Installs today" : `Installs ${shortDay(order.installDate)}`;
+  if (order.status === "Pending Install" && order.installDate) return `Pending Install · ${order.installDate === today ? "Today" : shortDay(order.installDate)}`;
   return order.status;
 };
 
@@ -209,10 +209,17 @@ export function PhoneApp(props: PhoneProps) {
 
   if (tab === "Leads" && isOwner) {
     const count = Math.min(props.assignCount, unassigned);
+    const tracked = Array.from(new Set(orders.map((order) => order.leadIndex)));
     return screen(<>
       {heading("Assign leads", `${unassigned} unassigned`)}
       <section className="ph-group"><h2>Who gets them?</h2><div className="ph-card ph-reps">{Object.keys(props.assignments).map((rep) => <button type="button" key={rep} aria-pressed={rep === props.assignRep} onClick={() => props.setAssignRep(rep)}><i aria-hidden="true" /><strong>{rep}</strong><span>{props.assignments[rep].length} assigned</span></button>)}</div></section>
       <section className="ph-group"><h2>How many?</h2><div className="ph-card ph-stepper"><button type="button" aria-label="One fewer" disabled={count <= 1} onClick={() => props.setAssignCount(count - 1)}><Icon name="minus" size={22} /></button><strong aria-live="polite">{count}</strong><button type="button" aria-label="One more" disabled={count >= unassigned} onClick={() => props.setAssignCount(count + 1)}><Icon name="plus" size={22} /></button></div></section>
+      {tracked.length > 0 && <section className="ph-group">
+        <h2>Tracked leads</h2>
+        <div className="ph-card ph-leads">{tracked.map((index) => (
+          <div key={index}><span><strong>{leads[index].name}</strong></span><Chip text={statusOf(index)} /></div>
+        ))}</div>
+      </section>}
       <div className="ph-bottom"><button type="button" className="ph-button" disabled={!unassigned} onClick={props.assignLeads}>{unassigned ? `Assign ${plural(count, "lead")} to ${props.assignRep}` : "All leads assigned"}</button></div>
     </>);
   }
@@ -222,7 +229,7 @@ export function PhoneApp(props: PhoneProps) {
   if (tab === "Calendar") {
     const items = props.calendarMode === "appointments"
       ? appointments.map((item) => ({ key: `${item.leadIndex}-${item.date}-${item.time}`, date: item.date, time: item.time, who: leads[item.leadIndex].name, what: leads[item.leadIndex].address, open: () => openDialer(item.leadIndex) }))
-      : live.map((order) => ({ key: order.id, date: order.installDate, time: "", who: order.customer, what: `${orderDetail(order)}${isOwner ? `, sold by ${order.rep}` : ""}`, open: () => { setWeek(orderWeek(order)); go("Orders"); } }));
+      : live.filter((order) => order.status === "Pending Install").map((order) => ({ key: order.id, date: order.installDate, time: "", who: order.customer, what: `${orderDetail(order)}${isOwner ? `, sold by ${order.rep}` : ""}`, open: () => { setWeek(orderWeek(order)); go("Orders"); } }));
     return screen(<CalendarScreen key={props.calendarMode} heading={heading("Calendar", fromKey(today).toLocaleDateString("en-US", { month: "long", year: "numeric" }))} mode={props.calendarMode} setMode={props.setCalendarMode} today={today} items={items.sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))} />);
   }
 
@@ -237,7 +244,7 @@ export function PhoneApp(props: PhoneProps) {
     return screen(<>
       {heading("Orders", "Your sales and pay")}{weekPicker}
       <section className="ph-hero"><span>Commission to be paid</span><strong>{money(payIn(week))}</strong><span>{plural(rows.filter((order) => live.includes(order)).length, "order")} submitted {week === thisWeek ? "this week" : "that week"}</span></section>
-      {rows.length ? rows.map((order) => <article className="ph-card ph-order" key={order.id}><div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p></div><b>{order.status === "Canceled" ? "$0" : money(sellerPayout(order))}</b></div><div className="ph-steps" aria-hidden="true"><i className="on" /><i className={["Install scheduled", "Installed"].includes(order.status) ? "on" : ""} /><i className={order.status === "Installed" ? "on" : ""} /></div><div className="ph-order-foot"><strong>{orderStatus(order, today)}</strong><span>{order.id}</span></div></article>) : none}
+      {rows.length ? rows.map((order) => <article className="ph-card ph-order" key={order.id}><div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p></div><b>{order.status === "Canceled" ? "$0" : money(sellerPayout(order))}</b></div><div className="ph-steps" aria-hidden="true"><i className="on" /><i className={["Pending Install", "Installed"].includes(order.status) ? "on" : ""} /><i className={order.status === "Installed" ? "on" : ""} /></div><div className="ph-order-foot"><strong>{orderStatus(order, today)}</strong><span>{order.id}</span></div></article>) : none}
       <div className="ph-bottom"><button type="button" className="ph-button" onClick={() => setOverlay("sale")}><Icon name="plus" size={20} />Submit a sale</button></div>
     </>);
   }
@@ -263,7 +270,7 @@ export function PhoneApp(props: PhoneProps) {
   const now = new Date();
   const greeting = now.getHours() < 12 ? "Good morning" : now.getHours() < 18 ? "Good afternoon" : "Good evening";
   const visits = appointments.filter((item) => item.date === today).sort((a, b) => a.time.localeCompare(b.time));
-  const installsToday = live.filter((order) => order.installDate === today);
+  const installsToday = live.filter((order) => order.status === "Pending Install" && order.installDate === today);
   const weekOrders = ordersIn(thisWeek).filter((order) => live.includes(order));
   const openCalendar = (mode: CalendarMode) => { props.setCalendarMode(mode); go("Calendar"); };
   const left = Math.max(0, DAILY_DIAL_TARGET - dials);
@@ -351,7 +358,7 @@ const compareRows = (a: Standing, b: Standing) => b.total - a.total || b.schedul
 
 const withRank = (rows: { name: string; reps: string[] }[], orders: Order[]) => {
   const count = (reps: string[], status: string) => orders.filter((order) => reps.includes(order.rep) && order.status === status).length;
-  const sorted = rows.map((row) => ({ ...row, total: count(row.reps, "Installed"), scheduled: count(row.reps, "Install scheduled") })).sort(compareRows);
+  const sorted = rows.map((row) => ({ ...row, total: count(row.reps, "Installed"), scheduled: count(row.reps, "Pending Install") })).sort(compareRows);
   return sorted.map((row) => ({ ...row, rank: sorted.findIndex((other) => compareRows(other, row) === 0) + 1 }));
 };
 
