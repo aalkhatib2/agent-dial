@@ -60,6 +60,9 @@ const teamFinances: Record<string, { leader: string; leaderDirect: number; reps:
   "Team Elite": { leader: "Jordan Blake", leaderDirect: 5525, reps: [["Jordan Blake", 32, 5525], ["Cameron Ross", 29, 4880], ["Taylor James", 25, 4215], ["Morgan Hill", 18, 3060]] },
   "Team Apex": { leader: "Casey Rivers", leaderDirect: 3875, reps: [["Casey Rivers", 16, 3875], ["Sam Carter", 13, 2960], ["Jamie Grant", 10, 2240], ["Drew Adams", 6, 1360]] },
 };
+const dailyDialTarget = 120;
+const dialsToday = 58;
+const dailyPacePercent = `${Math.min(100, Math.round((dialsToday / dailyDialTarget) * 100))}%`;
 const orderPayouts = [
   { customer: "Diaz home", id: "AG-10482", packageName: "2 Gig", wifi: true, security: false, rep: "Alex Morgan", status: "Install scheduled", install: "Oct 12", value: "$12,480", repPay: "$200", ownerPay: "$570" },
   { customer: "Morgan Reed", id: "AG-10477", packageName: "5 Gig", wifi: false, security: true, rep: "Marcus Lee", status: "Deposit received", install: "Oct 15", value: "$9,960", repPay: "$250", ownerPay: "$550" },
@@ -243,7 +246,7 @@ export default function Home() {
     show(`${indexes.length} lead${indexes.length === 1 ? "" : "s"} assigned to ${leadAssignmentRep}`);
   };
   const saleContactIndexes = [leadIndex, ...calledLeadIndexes.filter((index) => index !== leadIndex)];
-  const metrics = useMemo(() => [["Dials today", "58", "+12%", "↑"], ["Conversations", "21", "36% connect", "↗"], ["Scheduled installs", "6", "+2 today", "↑"], ["Potential commission", "$1,545", "6 installs", "↗"]], []);
+  const metrics = useMemo(() => [["Dials today", String(dialsToday), "+12%", "↑"], ["Conversations", "21", "36% connect", "↗"], ["Scheduled installs", "6", "+2 today", "↑"], ["Potential commission", "$1,545", "6 installs", "↗"]], []);
 
   useEffect(() => {
     if (tab !== "Calendar") return;
@@ -367,7 +370,7 @@ export default function Home() {
           <div className="primary-column">
             <section className="metric-grid">{metrics.map(([label, value, trend, arrow]) => <article className="metric-card" key={label}><p>{label}</p><div><strong>{value}</strong><span>{arrow} {trend}</span></div><div className="micro-bars"><i/><i/><i/><i/><i/><i/><i/></div></article>)}</section>
 
-            <section className="panel pacing"><div className="panel-title"><div><p className="eyebrow">DAILY PACING</p><h2>Keep the momentum.</h2></div><button className="plain-button" onClick={() => show("Daily activity report ready")}>View report →</button></div><div className="pace-row"><div className="ring"><b>58</b><span>/ 75</span></div><div className="pace-copy"><strong>17 dials to reach today’s target</strong><p>At your current pace, you’ll finish by <b>3:42 PM</b>.</p></div><div className="pace-stat"><strong>3:18</strong><span>avg. talk time</span></div></div><div className="progress"><span style={{ width: "77%" }}/></div><div className="progress-labels"><span>0</span><span>Target 75</span></div></section>
+            <section className="panel pacing"><div className="panel-title"><div><p className="eyebrow">DAILY PACING</p><h2>Keep the momentum.</h2></div><button className="plain-button" onClick={() => show("Daily activity report ready")}>View report →</button></div><div className="pace-row"><div className="ring" style={{ background: `conic-gradient(var(--blue) ${dailyPacePercent}, #e8edf4 0)` }}><b>{dialsToday}</b><span>/ {dailyDialTarget}</span></div><div className="pace-copy"><strong>{Math.max(0, dailyDialTarget - dialsToday)} dials to reach today’s target</strong><p>At your current pace, you’ll finish by <b>3:42 PM</b>.</p></div><div className="pace-stat"><strong>3:18</strong><span>avg. talk time</span></div></div><div className="progress"><span style={{ width: dailyPacePercent }}/></div><div className="progress-labels"><span>0</span><span>Target {dailyDialTarget}</span></div></section>
             <section className="panel team-performance"><div><p className="eyebrow">TEAM PERFORMANCE · THIS WEEK</p><h2>$300,570 in total team revenue</h2></div><div className="team-kpis"><span><b>84%</b> close percent</span><span><b>76%</b> install percent</span><button className="plain-button" onClick={() => setTab("Team")}>View team →</button></div></section>
 
             <section className="panel leads-panel"><div className="panel-title"><div><p className="eyebrow">PRIORITY QUEUE</p><h2>Fresh leads, ready now.</h2></div><button className="plain-button" onClick={() => setTab("Leads")}>See all leads →</button></div><div className="lead-list">{leads.map((lead, i) => <button className="lead-row" onClick={() => { setLeadIndex(i); setTab("Dialer"); }} key={lead.name}><div className={`avatar ${i === 1 ? "violet" : i === 2 ? "green" : "blue"}`}>{lead.name.split(" ").map(n => n[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place} · {lead.time}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${lead.status === "Ready" ? "ready" : ""}`}>{lead.status}</span><span>›</span></button>)}</div></section>
