@@ -288,7 +288,7 @@ export function PhoneApp(props: PhoneProps) {
 
   if (tab === "Leaderboard" && !teamSetup) return screen(<>
     <Board heading={heading("Leaderboard", "Ranked by completed installs")} accountName={accountName} teams={props.teams} orders={props.orders} />
-    {isOwner && <button type="button" className="ph-button ph-quiet" onClick={() => setTeamSetup(true)}>Rename teams or move reps</button>}
+    {isOwner && <button type="button" className="ph-button ph-quiet" onClick={() => setTeamSetup(true)}>Rename teams</button>}
   </>);
 
   if (tab !== "Dashboard") return <div className="ph ph-plain"><header className="ph-plain-head">{menuButton}{teamSetup && <button type="button" className="ph-round" aria-label="Back to leaderboard" onClick={() => setTeamSetup(false)}><Icon name="left" size={22} /></button>}<strong>{teamSetup ? "Team setup" : tab}</strong></header><div className="ph-plain-body">{props.fallback()}</div>{toast}{tabBar}</div>;
