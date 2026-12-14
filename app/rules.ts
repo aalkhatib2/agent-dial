@@ -19,19 +19,21 @@ export type Order = {
   /** Install day as YYYY-MM-DD. */
   installDate: string;
   submittedAt: number;
+  statusChangedAt?: number;
 };
 
-type Sale = Pick<Order, "packageName" | "wifi" | "rep">;
+type Sale = Pick<Order, "packageName" | "wifi" | "rep"> & Partial<Pick<Order, "status">>;
+const unpaid = (sale: Sale) => sale.status === "Missed Installation" || sale.status === "Canceled";
 
 // What the seller is paid. Whole Home Wi-Fi never adds to a rep's or leader's pay.
 export const repPayGrid: Record<string, number> = { "1 Gig": 150, "2 Gig": 200, "5 Gig": 250, "7 Gig": 300 };
 const teamLeaderDealPay = 300;
-const teamLeaders = ["Marcus Lee", "Jordan Blake", "Casey Rivers"];
-export const sellerPayout = (order: Sale) => teamLeaders.includes(order.rep) ? teamLeaderDealPay : repPayGrid[order.packageName] ?? 0;
+export const teamLeaders = ["Marcus Lee", "Jordan Blake", "Casey Rivers"];
+export const sellerPayout = (order: Sale) => unpaid(order) ? 0 : teamLeaders.includes(order.rep) ? teamLeaderDealPay : repPayGrid[order.packageName] ?? 0;
 // The full stack AGENT receives. Whole Home Wi-Fi is owner-only, so it is added here.
 const stackGrid: Record<string, number> = { "1 Gig": 500, "2 Gig": 525, "5 Gig": 550, "7 Gig": 575 };
 export const ownerWifiPay = 45;
-export const stackPayout = (order: Sale) => (stackGrid[order.packageName] ?? 0) + (order.wifi ? ownerWifiPay : 0);
+export const stackPayout = (order: Sale) => unpaid(order) ? 0 : (stackGrid[order.packageName] ?? 0) + (order.wifi ? ownerWifiPay : 0);
 export const orderProfit = (order: Sale) => stackPayout(order) - sellerPayout(order);
 export const formatMoney = (amount: number) => `$${amount.toLocaleString("en-US")}`;
 
