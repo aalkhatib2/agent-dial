@@ -43,8 +43,10 @@ npm run build
   “leads left to call” count.
 - Role-specific compensation:
   - Owner: $500 / $525 / $550 / $575 package grid.
-  - Sales Rep: $150 / $200 / $250 / $300 package grid, with a $45 Whole Home
-    Wi-Fi attachment payout.
+  - Sales Rep: $150 / $200 / $250 / $300 package grid. Whole Home Wi-Fi does
+    not add to Sales Rep compensation.
+  - Owner: a $45 Whole Home Wi-Fi attachment payout, in addition to the Owner
+    package grid.
   - Sales Team Leader: $300 personal deal rate plus $25 per eligible team
     install.
 - Owner Orders view with seller, customer, package, status, rep pay, and
