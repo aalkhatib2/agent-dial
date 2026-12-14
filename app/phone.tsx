@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { DAILY_DIAL_TARGET, addDays, clock, dayKey, formatMoney as money, fromKey, orderProfit, orderWeek, repPayGrid, sellerPayout, shortDay, stackPayout, todayKey, weekLabel, weekStart } from "./rules";
 import type { Order } from "./rules";
@@ -60,6 +60,7 @@ export function useIsPhone() {
 }
 
 const icons = {
+  menu: <path d="M3 5h18M3 12h18M3 19h18" />,
   home: <path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" />,
   leads: <><circle cx="9" cy="8" r="4" /><path d="M2 20c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 0 1 0 7M19 15c2 1 3 3 3 5" /></>,
   phone: <path d="M6 3h3l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z" />,
@@ -82,6 +83,33 @@ function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: number }) 
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>;
 }
 
+const groups = [
+  { label: "", tabs: ["Dashboard"] },
+  { label: "Sales", tabs: ["Leads", "Dialer", "Calendar"] },
+  { label: "Fulfillment", tabs: ["Orders", "Operations"] },
+  { label: "Performance", tabs: ["Leaderboard", "Team", "Compensation"] },
+];
+export const appNav = groups.flatMap((group) => group.tabs);
+const tabIcons: Record<string, keyof typeof icons> = {
+  Dashboard: "home", Leads: "leads", Dialer: "phone", Calendar: "calendar", Orders: "orders",
+  Operations: "Operations", Leaderboard: "Leaderboard", Team: "Team", Compensation: "Compensation",
+};
+
+export function Navigation({ items, active, go }: { items: string[]; active: string; go: (tab: string) => void }) {
+  return <nav className="workspace-nav" aria-label="Workspace">
+    {groups.map(({ label, tabs }) => {
+      const visible = tabs.filter((tab) => items.includes(tab));
+      return visible.length > 0 && <div key={label}>
+        {label && <div className="nav-label">{label}</div>}
+        {visible.map((tab) => <button type="button" key={tab} onClick={() => go(tab)}
+          className={active === tab ? "active" : ""} aria-current={active === tab ? "page" : undefined}>
+          <Icon name={tabIcons[tab]} size={18} />{tab}
+        </button>)}
+      </div>;
+    })}
+  </nav>;
+}
+
 const tones: Record<string, string> = { Ready: "green", Interested: "green", Installed: "green", New: "blue", Booked: "blue", "Pending Install": "blue", "Deposit received": "blue", "Follow up": "amber", "Proposal sent": "amber", "No answer": "amber" };
 
 function Chip({ text, tone }: { text: string; tone?: string }) {
@@ -92,7 +120,6 @@ function Segment<T extends string>({ label, options, value, onPick }: { label: s
   return <div className="ph-segment" role="group" aria-label={label}>{options.map((option) => <button type="button" key={option.value} aria-pressed={option.value === value} onClick={() => onPick(option.value)}>{option.text}</button>)}</div>;
 }
 
-const initials = (name: string) => name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 const firstName = (name: string) => name.split(" ")[0];
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const orderDetail = (order: Order) => `${order.packageName}${order.wifi ? " + Whole Home Wi-Fi" : ""}${order.security ? " + Wi-Fi Security" : ""}`;
@@ -109,7 +136,7 @@ export function PhoneApp(props: PhoneProps) {
   const today = todayKey();
   const thisWeek = weekStart(today);
 
-  const [overlay, setOverlay] = useState<"menu" | "sale" | null>(null);
+  const [overlay, setOverlay] = useState<"sale" | null>(null);
   const [week, setWeek] = useState(thisWeek);
   const [chosenLead, setChosenLead] = useState<number | null>(null);
   const [step, setStep] = useState<"ready" | "after" | "book">("ready");
@@ -148,7 +175,29 @@ export function PhoneApp(props: PhoneProps) {
     setSaved(message);
   };
 
-  const menuButton = <button type="button" className="ph-avatar" aria-label="Open menu" onClick={() => setOverlay("menu")}>{initials(accountName)}</button>;
+  const drawer = useRef<HTMLDialogElement>(null);
+  const team = props.teams.find((item) => item.reps.includes(accountName));
+  const menuButton = <>
+    <button type="button" className="ph-avatar" aria-label="Open menu" aria-haspopup="dialog"
+      onClick={() => drawer.current?.showModal()}><Icon name="menu" /></button>
+    <dialog className="ph-drawer" ref={drawer} aria-label="Navigation menu" onClick={(event) => {
+      if (event.clientX > event.currentTarget.getBoundingClientRect().right) drawer.current?.close();
+    }}>
+      <div className="ph-brand">
+        <div><strong>{accountName}</strong><p>{assignedRole}{team && ` · ${team.name}`}</p></div>
+        <button type="button" className="ph-round" aria-label="Close menu" onClick={() => drawer.current?.close()}><Icon name="close" /></button>
+      </div>
+      <Navigation items={props.nav} active={tab} go={(next) => {
+        drawer.current?.close();
+        if (next === "Dialer" && tab !== next) openDialer();
+        else go(next);
+      }} />
+      <div className="ph-menu">
+        <button type="button" onClick={() => { drawer.current?.close(); props.show("The help center isn’t set up yet."); }}><Icon name="help" />Help center</button>
+        <button type="button" onClick={props.signOut}><Icon name="out" />Sign out</button>
+      </div>
+    </dialog>
+  </>;
   const heading = (title: string, detail: string) => <header className="ph-head"><div><h1>{title}</h1><p>{detail}</p></div>{menuButton}</header>;
   const brandRow = (button: ReactNode) => <div className="ph-brand"><span className="ph-mark" role="img" aria-label="AGENT" />{button}</div>;
 
@@ -161,18 +210,6 @@ export function PhoneApp(props: PhoneProps) {
   const screen = (content: ReactNode) => <div className="ph"><main className="ph-main">{content}</main>{toast}{tabBar}</div>;
 
   const weekPicker = <div className="ph-week"><button type="button" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}><Icon name="left" size={20} /></button><strong aria-live="polite">{weekLabel(week)}</strong><button type="button" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}><Icon name="right" size={20} /></button></div>;
-
-  if (overlay === "menu") {
-    const team = props.teams.find((item) => item.reps.includes(accountName));
-    const extra = props.nav.filter((item) => ["Leaderboard", "Operations", "Team", "Compensation"].includes(item));
-    const item = (text: string, icon: keyof typeof icons, onClick: () => void) => <button type="button" key={text} onClick={onClick}><Icon name={icon} size={22} /><span>{text}</span><Icon name="right" size={20} /></button>;
-    return screen(<>
-      {brandRow(<button type="button" className="ph-round" aria-label="Close menu" onClick={() => setOverlay(null)}><Icon name="close" size={22} /></button>)}
-      <div className="ph-title"><h1>{accountName}</h1><p>{assignedRole}{team && `, ${team.name}`}</p></div>
-      <div className="ph-card ph-menu">{extra.map((name) => item(name, name as keyof typeof icons, () => go(name)))}</div>
-      <div className="ph-card ph-menu">{item("Help center", "help", () => props.show("The help center isn’t set up yet."))}{item("Sign out", "out", props.signOut)}</div>
-    </>);
-  }
 
   if (overlay === "sale") {
     const choices = [...new Set([...(currentLead === null ? [] : [currentLead]), ...called.filter((index) => myLeads.includes(index)), ...myLeads])];
@@ -191,7 +228,7 @@ export function PhoneApp(props: PhoneProps) {
     const lead = currentLead === null ? null : leads[currentLead];
     const [street, ...city] = (lead?.address ?? "").split(", ");
     return <div className="ph ph-dark"><main className="ph-main">
-      <header className="ph-call-head"><button type="button" className="ph-round" aria-label="Close dialer" onClick={() => go("Dashboard")}><Icon name="close" size={22} /></button><div><p><span>{dials} of {DAILY_DIAL_TARGET} dials</span><span>{toCall.length} left to call</span></p><div className="ph-track" aria-hidden="true"><i style={{ width: `${Math.min(100, dials / DAILY_DIAL_TARGET * 100)}%` }} /></div></div></header>
+      <header className="ph-call-head"><button type="button" className="ph-round" aria-label="Close dialer" onClick={() => go("Dashboard")}><Icon name="close" size={22} /></button><div><p><span>{dials} of {DAILY_DIAL_TARGET} dials</span><span>{toCall.length} left to call</span></p><div className="ph-track" aria-hidden="true"><i style={{ width: `${Math.min(100, dials / DAILY_DIAL_TARGET * 100)}%` }} /></div></div>{menuButton}</header>
       {lead === null || currentLead === null ? <section className="ph-call-empty"><h1>{myLeads.length ? "You’ve called everyone" : "No leads yet"}</h1><p>{myLeads.length ? "Your list is done for now." : "Your owner hasn’t assigned you any leads."}</p><p className="ph-saved" aria-live="polite">{saved}</p><button type="button" className="ph-button" onClick={() => go("Dashboard")}>Back to Today</button></section>
       : step === "ready" ? <section className="ph-call">
         <div className="ph-who"><h1>{lead.name}</h1><p>Homeowner, asked for a quote</p></div>
@@ -254,7 +291,7 @@ export function PhoneApp(props: PhoneProps) {
     {isOwner && <button type="button" className="ph-button ph-quiet" onClick={() => setTeamSetup(true)}>Rename teams or move reps</button>}
   </>);
 
-  if (tab !== "Dashboard") return <div className="ph ph-plain"><header className="ph-plain-head"><button type="button" className="ph-round" aria-label={teamSetup ? "Back to leaderboard" : "Back to menu"} onClick={() => teamSetup ? setTeamSetup(false) : setOverlay("menu")}><Icon name="left" size={22} /></button><strong>{teamSetup ? "Team setup" : tab}</strong></header><div className="ph-plain-body">{props.fallback()}</div>{toast}{tabBar}</div>;
+  if (tab !== "Dashboard") return <div className="ph ph-plain"><header className="ph-plain-head">{menuButton}{teamSetup && <button type="button" className="ph-round" aria-label="Back to leaderboard" onClick={() => setTeamSetup(false)}><Icon name="left" size={22} /></button>}<strong>{teamSetup ? "Team setup" : tab}</strong></header><div className="ph-plain-body">{props.fallback()}</div>{toast}{tabBar}</div>;
 
   if (isOwner) {
     const totals = teamTotals(props.teams, props.orders);
