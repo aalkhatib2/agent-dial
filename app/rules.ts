@@ -65,3 +65,21 @@ export const clock = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number);
   return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
 };
+
+export const overrideRate = 25;
+
+export function teamCompensation(reps: string[], leader: string, orders: Order[]) {
+  const rows = reps.map((name) => {
+    const completed = orders.filter((order) => order.rep === name && order.status === "Installed");
+    const payout = completed.reduce((sum, order) => sum + sellerPayout(order), 0);
+    const override = name === leader ? 0 : completed.length * overrideRate;
+    return { name, installCount: completed.length, payout, override };
+  });
+  return {
+    rows,
+    installs: rows.reduce((sum, row) => sum + row.installCount, 0),
+    leaderInstalls: rows.find((row) => row.name === leader)?.installCount ?? 0,
+    compensationTotal: rows.reduce((sum, row) => sum + row.payout, 0),
+    overrideTotal: rows.reduce((sum, row) => sum + row.override, 0),
+  };
+}
