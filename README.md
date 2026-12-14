@@ -1,100 +1,71 @@
-# vinext-starter
+# AGENT Dial
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+AGENT Dial is a demo sales-operations portal for managing lead distribution,
+dialing, appointments, submitted orders, installs, payouts, teams, and
+install-based leaderboards.
 
-## Prerequisites
+This project was built as an interactive local preview with demo data only. It
+does not connect to a live CRM, phone provider, payroll system, or calendar.
 
-- Node.js `>=22.13.0`
-
-## Quick Start
+## Run locally
 
 ```bash
 npm install
 npm run dev
+```
+
+Open `http://localhost:3000`.
+
+To verify a production build:
+
+```bash
 npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+## Demo accounts
 
-## Included Shape
+| Role | Username | Password | Access |
+| --- | --- | --- | --- |
+| Owner / Admin | `Agent` | `000` | Full order, payout, team, compensation, and lead-assignment access. |
+| Sales Rep | `roniel` | `000` | Personal lead queue, dialer, orders, payouts, calendars, and leaderboard. |
+| Sales Team Leader | `marcus` | `000` | Team compensation, personal $300 deal rate, and $25 eligible-team-install override. |
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+## Features built in this session
 
-## Workspace Auth Headers
+- Role-aware login and navigation.
+- Simulated dialer with lead contact details and click-to-call behavior.
+- Closed-sale submission flow with package, Whole Home Wi-Fi, Wi-Fi Security,
+  install date, order number, and assigned selling rep.
+- Split calendar with separate **Appointments** and **Scheduled installs**
+  views. Dialer appointments and submitted-order install dates populate their
+  respective views.
+- Owner lead assignment controls and Sales Rep lead queues with a live
+  “leads left to call” count.
+- Role-specific compensation:
+  - Owner: $500 / $525 / $550 / $575 package grid.
+  - Sales Rep: $150 / $200 / $250 / $300 package grid, with a $45 Whole Home
+    Wi-Fi attachment payout.
+  - Sales Team Leader: $300 personal deal rate plus $25 per eligible team
+    install.
+- Owner Orders view with seller, customer, package, status, rep pay, and
+  estimated AGENT order profit.
+- Payout totals for every role plus Owner monthly/yearly AGENT commission
+  summaries.
+- Install-based individual and team leaderboards, including an AGENT-wide
+  install total. Owners can rename teams and assign reps to them.
+- Operations workspace with order search, status workflow, lead-assignment
+  history, notifications, and demo payroll export.
 
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
+## Current demo limitations
 
-The user ID is stable for the same user on the same Site and different across Sites. Email and name are intended for display or contact purposes.
+All information resets on browser refresh. The current app is intentionally
+front-end/demo only. Production integration would need persistent data,
+authenticated accounts, permission enforcement on the server, audit history,
+and CRM/telephony/calendar connections.
 
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
+## Project structure
 
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
-```
-
-## Optional Dispatch-Owned ChatGPT Sign-In
-
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
-
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
-
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
-
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
-
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+- `app/page.tsx` — portal UI, demo state, role handling, and workflows.
+- `app/*.css` — visual styling for each functional area.
+- `db/` — starter database schema surface for future persistence.
+- `worker/` — runtime worker entry point.
