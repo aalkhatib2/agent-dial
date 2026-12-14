@@ -3,14 +3,17 @@
 
 export const DAILY_DIAL_TARGET = 120;
 
+export const orderStatuses = ["Pending Install", "Installed", "Missed Installation", "Canceled"] as const;
+
 export type Order = {
+  leadIndex: number;
   customer: string;
   id: string;
   packageName: string;
   wifi: boolean;
   security: boolean;
   rep: string;
-  status: string;
+  status: (typeof orderStatuses)[number];
   /** Short label such as "Oct 12". */
   install: string;
   /** Install day as YYYY-MM-DD. */
