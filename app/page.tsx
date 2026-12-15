@@ -691,7 +691,7 @@ export default function Home() {
     appointments={appointments} bookAppointment={(appointment) => setAppointments((items) => [...items, appointment])}
     orders={submittedOrders} submitSale={submitSale}
     calendarMode={calendarMode} setCalendarMode={setCalendarMode}
-    teams={managedTeams}
+    teams={managedTeams} setTeams={setManagedTeams} updateStatus={(id, status) => updateStatus(id, status)}
     assignRep={leadAssignmentRep} setAssignRep={setLeadAssignmentRep} assignCount={leadAssignmentCount} setAssignCount={setLeadAssignmentCount} assignLeads={assignLeads}
     show={show} notice={notice} signOut={signOut} fallback={renderTab}
   /></SignOutContext.Provider>;

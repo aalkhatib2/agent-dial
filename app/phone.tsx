@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { DAILY_DIAL_TARGET, addDays, mobileLines, mobilePlans, clock, dayKey, formatMoney as money, fromKey, orderProfit, orderWeek, repPayGrid, sellerPayout, shortDay, stackPayout, todayKey, weekLabel, weekStart } from "./rules";
+import { DAILY_DIAL_TARGET, addDays, mobileLines, mobilePlans, mobileRepPay, clock, dayKey, formatMoney as money, fromKey, orderProfit, orderStatuses, orderWeek, overrideRate, ownerWifiPay, repPayGrid, sellerPayout, shortDay, stackPayout, teamCompensation, teamLeaders, todayKey, weekLabel, weekStart } from "./rules";
 import type { MobileSale, Order } from "./rules";
 import { elevatedLabel } from "./elevated";
 import "./phone.css";
@@ -34,6 +34,10 @@ type PhoneProps = {
   calendarMode: CalendarMode;
   setCalendarMode: (mode: CalendarMode) => void;
   teams: Team[];
+  /** Saves renamed teams and moved reps (owner only). */
+  setTeams: (teams: Team[]) => void;
+  /** Moves an order to another status (owner only). */
+  updateStatus: (id: string, status: Order["status"]) => void;
   assignRep: string;
   setAssignRep: (rep: string) => void;
   assignCount: number;
@@ -79,6 +83,13 @@ const icons = {
   Compensation: <><rect x="3" y="6" width="18" height="13" rx="2" /><circle cx="12" cy="12.5" r="2.5" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .7-1 1.7M12 17v.01" /></>,
   out: <path d="M14 4H6v16h8M10 12h10M17 8l4 4-4 4" />,
+  bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
+  check: <path d="M5 12l5 5 9-10" />,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>,
+  download: <path d="M12 4v12M6 11l6 6 6-6M5 20h14" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
 };
 
 function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: number }) {
@@ -112,7 +123,7 @@ export function Navigation({ items, active, go }: { items: string[]; active: str
   </nav>;
 }
 
-const tones: Record<string, string> = { Ready: "green", Interested: "green", Installed: "green", New: "blue", Booked: "blue", "Pending Install": "blue", "Deposit received": "blue", "Follow up": "amber", "Proposal sent": "amber", "No answer": "amber" };
+const tones: Record<string, string> = { Ready: "green", Interested: "green", Installed: "green", New: "blue", Booked: "blue", "Pending Install": "blue", "Deposit received": "blue", "Follow up": "amber", "Proposal sent": "amber", "No answer": "amber", "Missed Installation": "amber", Canceled: "red" };
 
 function Chip({ text, tone }: { text: string; tone?: string }) {
   return <span className={`ph-chip ${tone ?? tones[text] ?? "grey"}`}>{text}</span>;
@@ -146,8 +157,14 @@ export function PhoneApp(props: PhoneProps) {
   const [step, setStep] = useState<"ready" | "after" | "book">("ready");
   const [saved, setSaved] = useState("");
   const [teamSetup, setTeamSetup] = useState(false);
+  // Screens reached from the menu or a list rather than the bottom bar.
+  const [page, setPage] = useState<"updates" | "pay" | "help" | null>(null);
+  const [leadView, setLeadView] = useState<number | null>(null);
+  // When this person last cleared their updates, so the bell only counts newer ones.
+  const seenKey = `agent-dial-updates-seen:${accountName}`;
+  const [seen, setSeen] = useState(() => Number(window.localStorage.getItem(seenKey)) || 0);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [tab, overlay, step, teamSetup]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, overlay, step, teamSetup, page, leadView]);
 
   const statusOf = (index: number) => outcomes[index] ?? (called.includes(index) ? "Called" : leads[index].status);
   const isDone = (index: number) => called.includes(index) || ["Booked", "Installed"].includes(statusOf(index));
@@ -164,7 +181,23 @@ export function PhoneApp(props: PhoneProps) {
   const payIn = (start: string) => ordersIn(start).filter((order) => live.includes(order)).reduce((sum, order) => sum + sellerPayout(order), 0);
   const profitIn = (start: string) => ordersIn(start).filter((order) => live.includes(order)).reduce((sum, order) => sum + orderProfit(order), 0);
 
-  const go = (next: string) => { setOverlay(null); setTeamSetup(false); setTab(next); };
+  const go = (next: string) => { setOverlay(null); setTeamSetup(false); setPage(null); setLeadView(null); setTab(next); };
+  const openPage = (next: "updates" | "pay" | "help") => { setOverlay(null); setTeamSetup(false); setLeadView(null); setPage(next); };
+
+  // Updates: what happened to the orders this person can see in the last two weeks.
+  const nowMs = new Date().getTime();
+  const updates = orders.map((order) => {
+    const at = order.statusChangedAt ?? order.submittedAt;
+    const pay = money(sellerPayout(order));
+    const open = () => { setWeek(orderWeek(order)); go(isOwner ? "Operations" : "Orders"); };
+    const base = { key: order.id, at, open };
+    if (order.status === "Installed") return { ...base, tone: "green", icon: "check" as const, title: `${order.customer} is installed`, detail: isOwner ? `${order.rep} earns ${pay}` : `${pay} counts toward your pay` };
+    if (order.status === "Canceled") return { ...base, tone: "red", icon: "close" as const, title: `${order.customer} was canceled`, detail: "Not counted in pay" };
+    if (order.status === "Missed Installation") return { ...base, tone: "amber", icon: "clock" as const, title: `${order.customer} missed the install`, detail: isOwner ? "Set a new status in Operations" : "Not counted in pay unless it installs" };
+    return { ...base, tone: "blue", icon: "orders" as const, title: isOwner ? `${order.rep} sold ${order.customer}` : `Order sent for ${order.customer}`, detail: `${orderDetail(order)}${order.installDate ? `, install ${shortDay(order.installDate)}` : ""}` };
+  }).filter((item) => item.at > nowMs - 14 * 86_400_000).sort((a, b) => b.at - a.at).slice(0, 20);
+  const unread = updates.filter((item) => item.at > seen).length;
+  const markRead = () => { setSeen(nowMs); window.localStorage.setItem(seenKey, String(nowMs)); };
   const openDialer = (index: number | null = null) => { setChosenLead(index); setStep("ready"); setSaved(""); go("Dialer"); };
   const nextLead = () => {
     const others = toCall.filter((index) => index !== currentLead);
@@ -197,16 +230,20 @@ export function PhoneApp(props: PhoneProps) {
         else go(next);
       }} />
       <div className="ph-menu">
-        <button type="button" onClick={() => { drawer.current?.close(); props.show("The help center isn’t set up yet."); }}><Icon name="help" />Help center</button>
+        <button type="button" onClick={() => { drawer.current?.close(); openPage("updates"); }}><Icon name="bell" />{unread ? `Updates (${unread} new)` : "Updates"}</button>
+        {!props.nav.includes("Compensation") && <button type="button" onClick={() => { drawer.current?.close(); openPage("pay"); }}><Icon name="Compensation" />My pay</button>}
+        <button type="button" onClick={() => { drawer.current?.close(); openPage("help"); }}><Icon name="help" />Help center</button>
         <button type="button" onClick={props.signOut}><Icon name="out" />Sign out</button>
       </div>
     </dialog>
   </>;
   const heading = (title: string, detail: string) => <header className="ph-head"><div><h1>{title}</h1><p>{detail}</p></div>{menuButton}</header>;
-  const brandRow = (button: ReactNode) => <div className="ph-brand"><span className="ph-mark" role="img" aria-label="AGENT" />{button}</div>;
+  const bell = <button type="button" className="ph-round ph-bell" aria-label={unread ? `Updates, ${unread} new` : "Updates"} onClick={() => openPage("updates")}><Icon name="bell" size={22} />{unread > 0 && <b aria-hidden="true">{unread > 9 ? "9+" : unread}</b>}</button>;
+  const brandRow = (button: ReactNode) => <div className="ph-brand"><span className="ph-mark" role="img" aria-label="AGENT" /><div className="ph-actions">{bell}{button}</div></div>;
+  const backHead = (label: string, onBack: () => void, right?: ReactNode) => <header className="ph-head ph-back"><button type="button" className="ph-round" aria-label={label} onClick={onBack}><Icon name="left" size={22} /></button><div className="ph-actions">{right}{menuButton}</div></header>;
 
   const tabButton = (text: string, icon: keyof typeof icons, target: string) => {
-    const active = overlay === null && tab === target;
+    const active = overlay === null && page === null && tab === target;
     return <button type="button" aria-current={active ? "page" : undefined} onClick={() => go(target)}><Icon name={icon} />{text}</button>;
   };
   const tabBar = <nav className="ph-tabs" aria-label="Main">{tabButton("Today", "home", "Dashboard")}{tabButton("Leads", "leads", "Leads")}<button type="button" className="ph-dial" aria-label="Open dialer" onClick={() => openDialer()}><Icon name="phone" size={27} /></button>{tabButton("Calendar", "calendar", "Calendar")}{tabButton("Orders", "orders", "Orders")}</nav>;
@@ -248,6 +285,141 @@ export function PhoneApp(props: PhoneProps) {
     </main></div>;
   }
 
+  if (page === "updates") {
+    const visitsToday = appointments.filter((item) => item.date === today).sort((a, b) => a.time.localeCompare(b.time));
+    const hit = !isOwner && dials >= DAILY_DIAL_TARGET;
+    const row = (key: string, tone: string, icon: keyof typeof icons, title: string, detail: string, open: () => void, fresh = false) =>
+      <button type="button" key={key} onClick={open} className={fresh ? "ph-fresh" : ""}><i className={`ph-dot ${tone}`} aria-hidden="true"><Icon name={icon} size={20} /></i><span><strong>{title}</strong><small>{detail}</small></span>{fresh && <em className="ph-hide">New</em>}</button>;
+    const when = (at: number) => { const date = new Date(at); return dayKey(date) === today ? date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : shortDay(dayKey(date)); };
+    return screen(<>
+      <header className="ph-head"><div><h1>Updates</h1><p>{unread ? `${unread} new` : "You’re all caught up"}</p></div><div className="ph-actions">{unread > 0 && <button type="button" className="ph-text" onClick={markRead}>Mark all read</button>}{menuButton}</div></header>
+      {(visitsToday.length > 0 || hit) && <section className="ph-group"><h2>Today</h2><div className="ph-card ph-rows">
+        {hit && row("dials", "blue", "target", `You hit ${DAILY_DIAL_TARGET} dials`, `${dials} dials so far today`, () => go("Dashboard"))}
+        {visitsToday.map((item) => row(`${item.leadIndex}-${item.time}`, "amber", "clock", `Appointment with ${leads[item.leadIndex]?.name ?? "a lead"}`, `${clock(item.time)} today`, () => { props.setCalendarMode("appointments"); go("Calendar"); }))}
+      </div></section>}
+      <section className="ph-group"><h2>Orders</h2>{updates.length
+        ? <div className="ph-card ph-rows">{updates.map((item) => row(item.key, item.tone, item.icon, item.title, `${item.detail}. ${when(item.at)}`, item.open, item.at > seen))}</div>
+        : <p className="ph-none ph-left">{isOwner ? "When reps submit or install orders, you’ll see it here." : "When you submit a sale or one installs, you’ll see it here."}</p>}</section>
+    </>);
+  }
+
+  if (page === "help") return screen(<HelpScreen heading={heading("Help", "Answers to common questions")} isOwner={isOwner} leader={team?.reps.find((rep) => teamLeaders.includes(rep) && rep !== accountName)} />);
+
+  // My pay for reps, and Compensation for team leaders.
+  if (page === "pay" || (tab === "Compensation" && !isOwner)) {
+    const rows = ordersIn(week);
+    const sumOf = (status: Order["status"]) => rows.filter((order) => order.status === status).reduce((sum, order) => sum + sellerPayout(order), 0);
+    const installed = sumOf("Installed");
+    const waiting = sumOf("Pending Install");
+    const total = installed + waiting;
+    const isLeader = teamLeaders.includes(accountName);
+    const teamWeek = team ? props.orders.filter((order) => team.reps.includes(order.rep) && orderWeek(order) === week) : [];
+    const override = team && isLeader ? teamCompensation(team.reps, accountName, teamWeek) : null;
+    const rate = (label: string, amount: number) => <div key={label}><span>{label}</span><strong>{money(amount)}</strong></div>;
+    return screen(<>
+      {heading(page === "pay" ? "My pay" : "Compensation", week === thisWeek ? "This week" : weekLabel(week))}{weekPicker}
+      <section className="ph-hero ph-gap">
+        <span>{week === thisWeek ? "Pay from this week’s orders" : "Pay from that week’s orders"}</span>
+        <strong>{money(total)}</strong>
+        {total > 0 ? <>
+          <div className="ph-split" role="img" aria-label={`${money(installed)} installed, ${money(waiting)} waiting on install`}>{installed > 0 && <i className="done" style={{ flexGrow: installed }} />}{waiting > 0 && <i style={{ flexGrow: waiting }} />}</div>
+          <p className="ph-key"><span><i className="done" aria-hidden="true" />{money(installed)} installed</span><span><i aria-hidden="true" />{money(waiting)} waiting on install</span></p>
+        </> : <span>{rows.length ? "None of these orders pay yet." : "Submit a sale and your pay shows up here."}</span>}
+      </section>
+      {override && <section className="ph-group"><h2>Your team override</h2><div className="ph-card ph-rows"><div><span><strong>{plural(override.installs - override.leaderInstalls, "install")} by your team</strong><small>{money(overrideRate)} for each one. Your own installs don’t count.</small></span><b>{money(override.overrideTotal)}</b></div></div></section>}
+      <section className="ph-group"><h2>Orders</h2>{rows.length
+        ? <div className="ph-card ph-rows">{rows.map((order) => <button type="button" key={order.id} onClick={() => go("Orders")}><span><strong>{order.customer}</strong><small>{orderDetail(order)}. {orderStatus(order, today)}</small></span><b>{money(sellerPayout(order))}</b></button>)}</div>
+        : <p className="ph-none ph-left">{week === thisWeek ? "No orders this week yet." : "No orders that week."}</p>}</section>
+      <section className="ph-group"><h2>What you earn per sale</h2>
+        <div className="ph-rates">{isLeader ? rate("Any fiber sale", sellerPayout({ packageName: "1 Gig", wifi: false, rep: accountName })) : Object.entries(repPayGrid).map(([name, amount]) => rate(`Fiber ${name}`, amount))}{rate("Verizon new line", mobileRepPay.new)}{rate("Verizon, own phone", mobileRepPay.byod)}</div>
+        <p className="ph-small">Whole Home Wi-Fi doesn’t change your pay. Canceled orders and missed installs pay $0.</p>
+      </section>
+    </>);
+  }
+
+  if (leadView !== null && leads[leadView]) {
+    const lead = leads[leadView];
+    const visits = appointments.filter((item) => item.leadIndex === leadView);
+    const sales = orders.filter((order) => order.leadIndex === leadView);
+    const status = statusOf(leadView);
+    const tried = called.includes(leadView) || leadView in outcomes;
+    return screen(<>
+      {backHead("Back to leads", () => setLeadView(null), <Chip text={status} />)}
+      <div className="ph-title"><h1>{lead.name}</h1><p>{lead.place}</p></div>
+      <section className="ph-hero ph-gap"><span>Phone</span><b className="ph-phone">{lead.phone}</b><button type="button" className="ph-button" onClick={() => openDialer(leadView)}><Icon name="phone" size={22} />Call {firstName(lead.name)}</button></section>
+      <section className="ph-group"><h2>About this lead</h2><div className="ph-card ph-rows">
+        <div><span><strong>Address</strong><small>{lead.address}</small></span></div>
+        <div><span><strong>From {lead.pack}</strong><small>Lead score {lead.score}</small></span></div>
+      </div></section>
+      <section className="ph-group"><h2>History</h2><div className="ph-card ph-rows">
+        {sales.map((order) => <button type="button" key={order.id} onClick={() => { setWeek(orderWeek(order)); go("Orders"); }}><span><strong>Sold {order.packageName}</strong><small>{orderStatus(order, today)}, order {order.id}</small></span><Icon name="right" size={20} /></button>)}
+        {visits.map((item) => <button type="button" key={`${item.date}-${item.time}`} onClick={() => { props.setCalendarMode("appointments"); go("Calendar"); }}><span><strong>Appointment</strong><small>{shortDay(item.date)}, {clock(item.time)}</small></span><Icon name="right" size={20} /></button>)}
+        {tried && !sales.length && <div><span><strong>Last result</strong><small>{status}</small></span></div>}
+        {!tried && !sales.length && !visits.length && <p>Not called yet.</p>}
+      </div></section>
+    </>);
+  }
+
+  if (teamSetup && isOwner) {
+    const people = [...new Set([...props.teams.flatMap((item) => item.reps), ...Object.keys(props.assignments)])];
+    return screen(<TeamSetup head={<>{backHead("Back", () => setTeamSetup(false))}<div className="ph-title"><h1>Team setup</h1><p>Rename a team or move a rep to another team.</p></div></>} teams={props.teams} people={people}
+      onSave={(next) => { props.setTeams(next); setTeamSetup(false); props.show("Teams saved"); }} />);
+  }
+
+  if (tab === "Operations") {
+    const downloadPayroll = () => {
+      const rows = ordersIn(thisWeek);
+      // Quote every cell, and keep spreadsheet apps from reading a name as a formula.
+      const cell = (value: string | number) => { const text = String(value); return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`; };
+      const lines = [["Rep", "Customer", "Order", "Package", "Status", "Submitted", "Rep pay", "AGENT gets"], ...rows.map((order) => [order.rep, order.customer, order.id, order.packageName, order.status, dayKey(new Date(order.submittedAt)), sellerPayout(order), stackPayout(order)])];
+      const url = URL.createObjectURL(new Blob([lines.map((line) => line.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+      const link = document.createElement("a");
+      link.href = url; link.download = `agent-payroll-${thisWeek}.csv`; link.click();
+      URL.revokeObjectURL(url);
+      props.show(rows.length ? `Payroll for ${weekLabel(thisWeek)} downloaded` : "No orders this week, so the payroll file is empty");
+    };
+    return screen(<OperationsScreen heading={heading("Operations", isOwner ? "Move orders along as installs happen" : "Where your orders stand")} orders={orders} isOwner={isOwner} today={today}
+      onStatus={(id, status) => { props.updateStatus(id, status); props.show(`${id} moved to ${status}`); }} onPayroll={downloadPayroll} />);
+  }
+
+  if (tab === "Team" && isOwner) return screen(<TeamsScreen heading={<>{heading("Teams", week === thisWeek ? "This week" : weekLabel(week))}{weekPicker}</>} teams={props.teams} orders={ordersIn(week)} onSetup={() => setTeamSetup(true)} />);
+
+  if (tab === "Compensation" && isOwner) {
+    const rows = ordersIn(week);
+    const stack = rows.reduce((sum, order) => sum + stackPayout(order), 0);
+    const wifi = rows.filter((order) => order.wifi && stackPayout(order) > 0).length;
+    const sellers = [...new Set(rows.map((order) => order.rep))].map((rep) => {
+      const theirs = rows.filter((order) => order.rep === rep && sellerPayout(order) > 0);
+      return { rep, count: theirs.length, pay: theirs.reduce((sum, order) => sum + sellerPayout(order), 0) };
+    }).filter((row) => row.count).sort((a, b) => b.pay - a.pay);
+    const overrides = props.teams.flatMap((item) => {
+      const leader = item.reps.find((rep) => teamLeaders.includes(rep));
+      if (!leader) return [];
+      const result = teamCompensation(item.reps, leader, rows);
+      return [{ team: item.name, leader, installs: result.installs - result.leaderInstalls, total: result.overrideTotal }];
+    });
+    const fiber = (name: string) => ({ packageName: name, wifi: false, rep: "" });
+    const oneLine: MobileSale = { newLines: 1, byodLines: 0, plan: "Welcome", protectLines: 0, autopay: true };
+    return screen(<>
+      {heading("Compensation", week === thisWeek ? "This week" : weekLabel(week))}{weekPicker}
+      <section className="ph-hero">
+        <span>Profit</span><strong>{money(profitIn(week))}</strong>
+        <dl className="ph-lines"><div><dt>AGENT gets</dt><dd>{money(stack)}</dd></div>{wifi > 0 && <div><dt>Includes {plural(wifi, "Wi-Fi add-on")}</dt><dd>{money(wifi * ownerWifiPay)}</dd></div>}<div><dt>Paid to sellers</dt><dd>−{money(payIn(week))}</dd></div></dl>
+      </section>
+      <section className="ph-group"><h2>Paid to sellers</h2>{sellers.length
+        ? <div className="ph-card ph-rows">{sellers.map((row) => <div key={row.rep}><span><strong>{row.rep}</strong><small>{plural(row.count, "order")}{teamLeaders.includes(row.rep) ? ", as team leader" : ""}</small></span><b>{money(row.pay)}</b></div>)}</div>
+        : <p className="ph-none ph-left">No paid orders {week === thisWeek ? "this week yet" : "that week"}.</p>}</section>
+      {overrides.length > 0 && <section className="ph-group"><h2>Leader overrides</h2><div className="ph-card ph-rows">{overrides.map((row) => <div key={row.team}><span><strong>{row.leader}</strong><small>{row.team}: {plural(row.installs, "team install")} at {money(overrideRate)}</small></span><b>{money(row.total)}</b></div>)}</div><p className="ph-small">Leaders earn an override on installs by their team, not on their own sales.</p></section>}
+      <section className="ph-group"><h2>Pay per sale</h2>
+        <table className="ph-card ph-table"><thead><tr><th scope="col">Package</th><th scope="col">AGENT</th><th scope="col">Rep</th><th scope="col">Leader</th></tr></thead><tbody>
+          {Object.keys(repPayGrid).map((name) => <tr key={name}><th scope="row">{name}</th><td>{money(stackPayout(fiber(name)))}</td><td>{money(sellerPayout(fiber(name)))}</td><td>{money(sellerPayout({ ...fiber(name), rep: teamLeaders[0] }))}</td></tr>)}
+          <tr><th scope="row">Verizon line</th><td>{money(stackPayout({ ...fiber(""), mobile: oneLine }))}+</td><td>{money(mobileRepPay.new)}</td><td>{money(mobileRepPay.new)}</td></tr>
+        </tbody></table>
+        <p className="ph-small">Whole Home Wi-Fi adds {money(ownerWifiPay)} for AGENT and nothing to seller pay. A Verizon line pays the seller {money(mobileRepPay.byod)} when the customer keeps their own phone, and AGENT gets more on bigger plans.</p>
+      </section>
+    </>);
+  }
+
   if (tab === "Leads" && isOwner) {
     const count = Math.min(props.assignCount, unassigned);
     const tracked = Array.from(new Set(orders.map((order) => order.leadIndex)));
@@ -265,7 +437,7 @@ export function PhoneApp(props: PhoneProps) {
     </>);
   }
 
-  if (tab === "Leads") return screen(<LeadList heading={heading("Leads", `${toCall.length} left to call`)} rows={myLeads.map((index) => ({ index, lead: leads[index], status: statusOf(index), done: isDone(index) }))} next={toCall.length ? leads[toCall[0]].name : ""} openDialer={openDialer} />);
+  if (tab === "Leads") return screen(<LeadList heading={heading("Leads", `${toCall.length} left to call`)} rows={myLeads.map((index) => ({ index, lead: leads[index], status: statusOf(index), done: isDone(index) }))} next={toCall.length ? leads[toCall[0]].name : ""} openDialer={openDialer} openLead={setLeadView} />);
 
   if (tab === "Calendar") {
     const items = props.calendarMode === "appointments"
@@ -329,13 +501,13 @@ export function PhoneApp(props: PhoneProps) {
   </>);
 }
 
-function LeadList({ heading, rows, next, openDialer }: { heading: ReactNode; rows: { index: number; lead: Lead; status: string; done: boolean }[]; next: string; openDialer: (index?: number | null) => void }) {
+function LeadList({ heading, rows, next, openDialer, openLead }: { heading: ReactNode; rows: { index: number; lead: Lead; status: string; done: boolean }[]; next: string; openDialer: (index?: number | null) => void; openLead: (index: number) => void }) {
   const [filter, setFilter] = useState<"all" | "open" | "done">("all");
   const shown = rows.filter((row) => filter === "all" || (filter === "done") === row.done);
   return <>
     {heading}
     <Segment label="Show leads" options={[{ value: "all", text: "All" }, { value: "open", text: "To call" }, { value: "done", text: "Done" }]} value={filter} onPick={setFilter} />
-    {shown.length ? <div className="ph-card ph-leads">{shown.map(({ index, lead, status, done }) => <div key={index}><span><strong>{lead.name}</strong><small>{lead.place}</small></span><Chip text={status} /><button type="button" className={done ? "done" : ""} aria-label={`Call ${lead.name}`} onClick={() => openDialer(index)}><Icon name="phone" size={21} /></button></div>)}</div> : <p className="ph-none">{!rows.length ? "No leads yet. Your owner will assign some to you." : filter === "open" ? "You’ve called everyone on your list." : "No finished leads yet."}</p>}
+    {shown.length ? <div className="ph-card ph-leads">{shown.map(({ index, lead, status, done }) => <div key={index}><button type="button" className="ph-lead-open" onClick={() => openLead(index)}><strong>{lead.name}</strong><small>{lead.place}</small></button><Chip text={status} /><button type="button" className={done ? "done" : ""} aria-label={`Call ${lead.name}`} onClick={() => openDialer(index)}><Icon name="phone" size={21} /></button></div>)}</div> : <p className="ph-none">{!rows.length ? "No leads yet. Your owner will assign some to you." : filter === "open" ? "You’ve called everyone on your list." : "No finished leads yet."}</p>}
     {next && <div className="ph-bottom"><button type="button" className="ph-button" onClick={() => openDialer()}>Start with {next}</button></div>}
   </>;
 }
@@ -437,5 +609,104 @@ function Board({ heading, accountName, teams, orders }: { heading: ReactNode; ac
     <ol className="ph-card ph-bars ph-board">{shown.map((row) => { const top = row.rank === 1 && started; return <li key={row.name} className={row.mine ? "mine" : ""}><em className={top ? "top" : ""}>{started ? row.rank : "–"}</em><span><strong>{row.mine ? mode === "reps" ? "You" : `${row.name} (yours)` : row.name}</strong>{row.total > 0 && <i aria-hidden="true" className={row.mine || top ? "top" : ""} style={{ width: `${row.total / most * 100}%` }} />}</span><small>{row.scheduled} scheduled</small><b>{row.total}</b></li>; })}</ol>
     {!started && <p className="ph-note">No installs yet. The first one takes the lead.</p>}
     {mine && ahead && <p className="ph-note">{plural(gap, "more install")} {gap === 1 ? "puts" : "put"} {mode === "reps" ? "you" : "your team"} ahead of {ahead.name}.</p>}
+  </>;
+}
+
+function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (value: string) => void }) {
+  return <label className="ph-search"><Icon name="search" size={22} /><span className="ph-hide">{label}</span><input type="search" placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} /></label>;
+}
+
+function HelpScreen({ heading, isOwner, leader }: { heading: ReactNode; isOwner: boolean; leader?: string }) {
+  const [query, setQuery] = useState("");
+  const fiberPay = Object.entries(repPayGrid).map(([name, amount]) => `${name} ${money(amount)}`).join(", ");
+  const answers: [string, string][] = [
+    ["How are my dials counted?", `Every call you start from the dialer counts as one dial, whether or not they pick up. The goal is ${DAILY_DIAL_TARGET} a day, and the count starts over each day.`],
+    ["Which week does an order count in?", "Weeks run Monday to Sunday. An order counts in the week it was submitted, even when the install is later."],
+    ["What does each sale pay?", `Fiber pays reps ${fiberPay}. Team leaders get ${money(sellerPayout({ packageName: "1 Gig", wifi: false, rep: teamLeaders[0] }))} for any fiber sale. Verizon Mobile pays ${money(mobileRepPay.new)} a new line and ${money(mobileRepPay.byod)} a line where the customer keeps their own phone. Whole Home Wi-Fi doesn’t change seller pay.`],
+    ["When does an order stop paying?", "Canceled orders and missed installs pay $0. If a missed install is rescheduled and installs, it pays again."],
+    ["It says my order number is already in the list", "Each order number can only be used once. Check the number with your customer and enter it again, or leave it blank and the app makes one."],
+    ["Where do my sales go?", "Every sale is also sent to ELEVATED, which keeps one sales record for the field and phone teams. Each order shows whether it was sent."],
+    ...(isOwner ? [["How is profit worked out?", `Profit is what AGENT gets for an order minus what the seller is paid. Whole Home Wi-Fi adds ${money(ownerWifiPay)} for AGENT only.`] as [string, string]] : []),
+  ];
+  const words = query.trim().toLowerCase();
+  const shown = answers.filter(([question, answer]) => `${question} ${answer}`.toLowerCase().includes(words));
+  return <>
+    {heading}
+    <SearchBox label="Search help" placeholder="Search help" value={query} onChange={setQuery} />
+    {shown.length ? <div className="ph-card ph-faq">{shown.map(([question, answer]) => <details key={question}><summary>{question}<Icon name="right" size={20} /></summary><p>{answer}</p></details>)}</div>
+      : <p className="ph-none">Nothing matches “{query.trim()}”. Try another word.</p>}
+    {!isOwner && <section className="ph-hero ph-gap"><b className="ph-hero-title">Still stuck?</b><span>{leader ? `Ask ${leader}, your team leader. They can fix leads, orders and pay.` : "Ask your team leader or the owner. They can fix leads, orders and pay."}</span></section>}
+  </>;
+}
+
+function OperationsScreen({ heading, orders, isOwner, today, onStatus, onPayroll }: { heading: ReactNode; orders: Order[]; isOwner: boolean; today: string; onStatus: (id: string, status: Order["status"]) => void; onPayroll: () => void }) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"All" | Order["status"]>("All");
+  const words = query.trim().toLowerCase();
+  const shown = [...orders].sort((a, b) => b.submittedAt - a.submittedAt)
+    .filter((order) => (filter === "All" || order.status === filter) && `${order.customer} ${order.rep} ${order.id}`.toLowerCase().includes(words));
+  return <>
+    {heading}
+    {isOwner && <button type="button" className="ph-button ph-outline" onClick={onPayroll}><Icon name="download" size={20} />Download this week’s payroll</button>}
+    <SearchBox label="Search orders" placeholder={isOwner ? "Customer, rep or order number" : "Customer or order number"} value={query} onChange={setQuery} />
+    <div className="ph-filters" role="group" aria-label="Show orders by status">{(["All", ...orderStatuses] as const).map((status) => <button type="button" key={status} aria-pressed={filter === status} onClick={() => setFilter(status)}>{status}<span>{status === "All" ? orders.length : orders.filter((order) => order.status === status).length}</span></button>)}</div>
+    {shown.length ? shown.map((order) => <article className="ph-card ph-order" key={order.id}>
+      <div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p><p>{order.id}{isOwner ? `, sold by ${order.rep}` : ""}</p></div>{!isOwner && <Chip text={orderStatus(order, today)} tone={tones[order.status] ?? "grey"} />}</div>
+      {isOwner && <label className="ph-field">Status<select value={order.status} onChange={(event) => onStatus(order.id, event.target.value as Order["status"])}>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>}
+      {order.installDate && <div className="ph-order-foot"><span>Install {order.installDate === today ? "today" : shortDay(order.installDate)}</span>{order.elevated && <span>{elevatedLabel(order.elevated)}</span>}</div>}
+    </article>) : <p className="ph-none">{orders.length ? "No orders match. Try another search or status." : "No orders yet. Submitted sales show up here."}</p>}
+  </>;
+}
+
+function TeamsScreen({ heading, teams, orders, onSetup }: { heading: ReactNode; teams: Team[]; orders: Order[]; onSetup: () => void }) {
+  const [pick, setPick] = useState("all");
+  const chosen = teams.find((item) => item.id === pick);
+  const stats = (reps: string[]) => {
+    const sold = orders.filter((order) => reps.includes(order.rep) && order.status !== "Canceled");
+    return { sold: sold.length, installed: sold.filter((order) => order.status === "Installed").length, pay: sold.reduce((sum, order) => sum + sellerPayout(order), 0) };
+  };
+  const reps = chosen ? chosen.reps : teams.flatMap((item) => item.reps);
+  const total = stats(reps);
+  const fill = (row: { sold: number; installed: number }) => row.sold ? <i className="ph-meter" aria-hidden="true"><i style={{ width: `${row.installed / row.sold * 100}%` }} /></i> : null;
+  return <>
+    {heading}
+    <Segment label="Show" options={[{ value: "all", text: "All" }, ...teams.map((item) => ({ value: item.id, text: item.name.replace(/^Team /, "") }))]} value={pick} onPick={setPick} />
+    <section className="ph-hero ph-stats">
+      <div><strong>{total.sold}</strong><span>Sold</span></div>
+      <div><strong>{total.installed}</strong><span>Installed</span></div>
+      <div><strong>{total.sold ? `${Math.round(total.installed / total.sold * 100)}%` : "–"}</strong><span>Install rate</span></div>
+      <div><strong>{reps.length}</strong><span>{reps.length === 1 ? "Rep" : "Reps"}</span></div>
+    </section>
+    <section className="ph-group"><h2>{chosen ? `Reps on ${chosen.name}` : "By team"}</h2><div className="ph-card ph-rows">
+      {chosen ? chosen.reps.map((rep) => { const row = stats([rep]); return <div key={rep}><span><strong>{rep}</strong><small>{teamLeaders.includes(rep) ? "Team leader. " : ""}{row.sold} sold, {row.installed} installed</small>{fill(row)}</span><b>{money(row.pay)}</b></div>; })
+        : teams.map((item) => { const row = stats(item.reps); const leader = item.reps.find((rep) => teamLeaders.includes(rep)); return <button type="button" key={item.id} onClick={() => setPick(item.id)}><span><strong>{item.name}</strong><small>{leader ? `Led by ${leader}, ` : ""}{plural(item.reps.length, "rep")}. {row.sold} sold, {row.installed} installed</small>{fill(row)}</span><b>{money(row.pay)}</b></button>; })}
+      {chosen && !chosen.reps.length && <p>No reps on this team yet.</p>}
+    </div><p className="ph-small">Amounts are what sellers earn from these orders.</p></section>
+    <button type="button" className="ph-button ph-outline" onClick={onSetup}><Icon name="edit" size={20} />Rename teams or move reps</button>
+  </>;
+}
+
+function TeamSetup({ head, teams, people, onSave }: { head: ReactNode; teams: Team[]; people: string[]; onSave: (teams: Team[]) => void }) {
+  const [draft, setDraft] = useState(teams);
+  const [pick, setPick] = useState(teams[0]?.id ?? "");
+  const team = draft.find((item) => item.id === pick);
+  const changed = JSON.stringify(draft) !== JSON.stringify(teams);
+  const blank = draft.some((item) => !item.name.trim());
+  // Puts a rep on one team (or none, with ""), taking them off any other.
+  const move = (rep: string, to: string) => setDraft((items) => items.map((item) => ({ ...item, reps: item.id === to ? [...item.reps.filter((name) => name !== rep), rep] : item.reps.filter((name) => name !== rep) })));
+  const loose = people.filter((name) => !draft.some((item) => item.reps.includes(name)));
+  if (!team) return <>{head}<p className="ph-none">There are no teams to set up yet.</p></>;
+  return <>
+    {head}
+    <Segment label="Pick a team" options={draft.map((item) => ({ value: item.id, text: item.name.replace(/^Team /, "") || "Unnamed" }))} value={pick} onPick={setPick} />
+    <label className="ph-field">Team name<input type="text" value={team.name} onChange={(event) => setDraft((items) => items.map((item) => item.id === pick ? { ...item, name: event.target.value } : item))} /></label>
+    <section className="ph-group"><h2>Reps on this team</h2><div className="ph-card ph-movers">
+      {team.reps.map((rep) => <div key={rep}><i className="ph-initials" aria-hidden="true">{rep.split(" ").map((part) => part[0]).join("").slice(0, 2)}</i><span><strong>{rep}</strong><small>{teamLeaders.includes(rep) ? "Team leader" : "Rep"}</small></span>
+        <label className="ph-field"><span className="ph-hide">Team for {rep}</span><select value={pick} onChange={(event) => move(rep, event.target.value)}>{draft.map((item) => <option key={item.id} value={item.id}>{item.name.replace(/^Team /, "") || "Unnamed"}</option>)}<option value="">No team</option></select></label></div>)}
+      {!team.reps.length && <p>No reps on this team yet.</p>}
+    </div></section>
+    {loose.length > 0 && <label className="ph-field">Add a rep to {team.name || "this team"}<select value="" onChange={(event) => { if (event.target.value) move(event.target.value, pick); }}><option value="">Pick a rep</option>{loose.map((name) => <option key={name}>{name}</option>)}</select></label>}
+    <p className="ph-small">{blank ? "Every team needs a name." : "Moving a rep doesn’t change who sold past orders."}</p>
+    <div className="ph-bottom"><button type="button" className="ph-button" disabled={!changed || blank} onClick={() => onSave(draft.map((item) => ({ ...item, name: item.name.trim() })))}>{changed ? "Save changes" : "No changes yet"}</button></div>
   </>;
 }
