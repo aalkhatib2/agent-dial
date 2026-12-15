@@ -23,6 +23,9 @@ import { stackPayout, teamLeaders, teamCompensation, overrideRate, orderStatuses
 import type { Order } from "./rules";
 import { leadsFromCsv, loadSavedLeads, saveLeads } from "./lead-import";
 import type { Lead } from "./lead-import";
+import { AccountsPanel } from "./accounts";
+import { assignLeadsLive, createOwner, getSession, listAccounts, listLeads, signIn as signInLive, signOutLive, toLead, uploadLeads } from "./live-api";
+import type { Account } from "./live-api";
 
 const demoLeads: Lead[] = [
   { area: "Demo", name: "Avery Collins", place: "Atlanta, GA", phone: "(404) 555-0182", address: "1843 Juniper Street, Atlanta, GA 30303", pack: "Meta Hot Leads", score: 96, status: "Ready", time: "2m ago" },
@@ -108,10 +111,10 @@ function RepSearchPicker({ reps, value, onChange, label = "Sales rep" }: { reps:
   return <><label className="rep-search">Search reps<input type="search" value={query} onChange={(event) => search(event.target.value)} placeholder="Type a name" aria-label="Search reps" /></label><label>{label}<select value={matches.includes(value) ? value : ""} disabled={!matches.length} onChange={(event) => onChange(event.target.value)}>{matches.length ? matches.map((rep) => <option key={rep}>{rep}</option>) : <option value="">No reps match</option>}</select></label></>;
 }
 
-function LeadsView({ leads, leadsImported, importLeads, clearImportedLeads, assignArea, setAssignArea, outcomes, setTab, accountName, assignedRole, assignments, calledLeadIndexes, leadAssignmentRep, setLeadAssignmentRep, leadAssignmentCount, setLeadAssignmentCount, assignLeads, openLead }: { leads: Lead[]; leadsImported: boolean; importLeads: (files: FileList) => void; clearImportedLeads: () => void; assignArea: string; setAssignArea: (area: string) => void; outcomes: Record<number, string>; setTab: (tab: string) => void; accountName: string; assignedRole: string; assignments: Record<string, number[]>; calledLeadIndexes: number[]; leadAssignmentRep: string; setLeadAssignmentRep: (rep: string) => void; leadAssignmentCount: number; setLeadAssignmentCount: (count: number) => void; assignLeads: () => void; openLead: (index: number) => void }) {
+function LeadsView({ leads, reps, live, leadsImported, importLeads, clearImportedLeads, assignArea, setAssignArea, outcomes, setTab, accountName, assignedRole, assignments, calledLeadIndexes, leadAssignmentRep, setLeadAssignmentRep, leadAssignmentCount, setLeadAssignmentCount, assignLeads, openLead }: { leads: Lead[]; reps: string[]; live: boolean; leadsImported: boolean; importLeads: (files: FileList) => void; clearImportedLeads: () => void; assignArea: string; setAssignArea: (area: string) => void; outcomes: Record<number, string>; setTab: (tab: string) => void; accountName: string; assignedRole: string; assignments: Record<string, number[]>; calledLeadIndexes: number[]; leadAssignmentRep: string; setLeadAssignmentRep: (rep: string) => void; leadAssignmentCount: number; setLeadAssignmentCount: (count: number) => void; assignLeads: () => void; openLead: (index: number) => void }) {
   const isOwner = assignedRole === "Owner";
   const navItems = isOwner ? appNav : assignedRole === "Sales Team Leader" ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
-  const reps = ["Roniel", "Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen"];
+  const [search, setSearch] = useState("");
   const myLeads = assignments[accountName] ?? [];
   const leftToCall = myLeads.filter((index) => !calledLeadIndexes.includes(index));
   const claimed = new Set(Object.values(assignments).flat());
@@ -119,10 +122,18 @@ function LeadsView({ leads, leadsImported, importLeads, clearImportedLeads, assi
   const unassignedIn = (area: string) => leads.filter((lead, index) => !claimed.has(index) && (area === "All areas" || lead.area === area)).length;
   const unassigned = unassignedIn("All areas");
   const available = unassignedIn(assignArea);
-  const listed = isOwner ? leads.map((_, index) => index) : myLeads;
+  const assignee: Record<number, string> = {};
+  for (const [rep, indexes] of Object.entries(assignments)) for (const index of indexes) assignee[index] = rep;
+  const needle = search.trim().toLowerCase();
+  const matches = (index: number) => !needle || `${leads[index].name} ${leads[index].address} ${leads[index].phone} ${leads[index].pack} ${assignee[index] ?? "unassigned"}`.toLowerCase().includes(needle);
+  const listed = (isOwner ? leads.map((_, index) => index) : myLeads).filter(matches);
   const shown = listed.slice(0, 200);
-  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Leads" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><SignOutButton /></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">{isOwner ? "LEAD DISTRIBUTION" : "MY LEAD QUEUE"}</p><h1>Leads.</h1><p className="subtitle">{isOwner ? `${unassigned} unassigned leads available.` : `${leftToCall.length} lead${leftToCall.length === 1 ? "" : "s"} left to call.`}</p></div></header>{isOwner && <section className="panel lead-assignment"><div><p className="eyebrow">ASSIGN LEADS</p><h2>Distribute the available queue.</h2><p>Assign a set number of unclaimed leads to each rep.</p></div><div className="assignment-controls"><RepSearchPicker reps={reps} value={leadAssignmentRep} onChange={setLeadAssignmentRep} />{areas.length > 1 && <label>Area<select value={assignArea} onChange={(event) => setAssignArea(event.target.value)}><option>All areas</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></label>}<label>Lead amount<input type="number" min="1" max={Math.max(1, available)} value={leadAssignmentCount} onChange={(event) => setLeadAssignmentCount(Math.max(1, Number(event.target.value)))} /></label><button className="new-lead" disabled={!available || !leadAssignmentRep} onClick={assignLeads}>Assign leads</button></div><div className="lead-import"><div><b>{leadsImported ? `${leads.length.toLocaleString()} imported leads` : "Showing demo leads"}</b><span>{leadsImported ? `${available.toLocaleString()} unassigned in ${assignArea === "All areas" ? "all areas" : assignArea}. Saved in this browser only.` : "Import a CSV lead list, such as a file from private-leads, to replace them."}</span></div><label className="import-button">Import CSV<input type="file" accept=".csv,text/csv" multiple onChange={(event) => { if (event.target.files?.length) importLeads(event.target.files); event.target.value = ""; }} /></label>{leadsImported && <button className="plain-button" onClick={clearImportedLeads}>Back to demo leads</button>}</div><div className="assignment-summary">{reps.map((rep) => <span key={rep}><b>{rep}</b>{assignments[rep]?.length ?? 0} assigned</span>)}</div></section>}<section className="panel"><div className="panel-title"><div><p className="eyebrow">{isOwner ? "ALL LEADS" : "ASSIGNED TO YOU"}</p><h2>{isOwner ? `${leads.length.toLocaleString()} active leads` : `${myLeads.length.toLocaleString()} assigned leads`}</h2></div>{!isOwner && <span className="lead-count-chip">{leftToCall.length} left to call</span>}</div><div className="lead-list">{shown.map((index) => { const lead = leads[index]; const status = outcomes[index] ?? (calledLeadIndexes.includes(index) ? "Called" : "Ready"); return <button className="lead-row" onClick={() => openLead(index)} key={index}><div className="avatar blue">{lead.name.split(" ").map((name) => name[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place}{lead.phone ? ` · ${lead.phone}` : " · No phone yet"}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${["Ready", "Installed"].includes(status) ? "ready" : ""}`}>{status}</span><span>›</span></button>; })}{listed.length > shown.length && <p className="lead-list-more">Showing the first 200 of {listed.length.toLocaleString()} leads.</p>}{!isOwner && !myLeads.length && <div className="empty-calendar"><span>○</span><p>You have no assigned leads yet. Your Owner will add leads to your queue.</p></div>}</div></section></section></main>;
+  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Leads" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><SignOutButton /></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">{isOwner ? "LEAD DISTRIBUTION" : "MY LEAD QUEUE"}</p><h1>Leads.</h1><p className="subtitle">{isOwner ? `${unassigned} unassigned leads available.` : `${leftToCall.length} lead${leftToCall.length === 1 ? "" : "s"} left to call.`}</p></div></header>{isOwner && <section className="panel lead-assignment"><div><p className="eyebrow">ASSIGN LEADS</p><h2>Distribute the available queue.</h2><p>Assign a set number of unclaimed leads to each rep.</p></div><div className="assignment-controls"><RepSearchPicker reps={reps} value={leadAssignmentRep} onChange={setLeadAssignmentRep} />{areas.length > 1 && <label>Area<select value={assignArea} onChange={(event) => setAssignArea(event.target.value)}><option>All areas</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></label>}<label>Lead amount<input type="number" min="1" max={Math.max(1, available)} value={leadAssignmentCount} onChange={(event) => setLeadAssignmentCount(Math.max(1, Number(event.target.value)))} /></label><button className="new-lead" disabled={!available || !leadAssignmentRep} onClick={assignLeads}>Assign leads</button></div><div className="lead-import"><div><b>{live ? `${leads.length.toLocaleString()} leads in your private database` : leadsImported ? `${leads.length.toLocaleString()} imported leads` : "Showing demo leads"}</b><span>{live ? `${available.toLocaleString()} unassigned in ${assignArea === "All areas" ? "all areas" : assignArea}. Only owners can see this full list. Importing a file again updates leads that are already here.` : leadsImported ? `${available.toLocaleString()} unassigned in ${assignArea === "All areas" ? "all areas" : assignArea}. Saved in this browser only.` : "Import a CSV lead list, such as a file from private-leads, to replace them."}</span></div><label className="import-button">Import CSV<input type="file" accept=".csv,text/csv" multiple onChange={(event) => { if (event.target.files?.length) importLeads(event.target.files); event.target.value = ""; }} /></label>{leadsImported && !live && <button className="plain-button" onClick={clearImportedLeads}>Back to demo leads</button>}</div><div className="assignment-summary">{reps.map((rep) => <span key={rep}><b>{rep}</b>{assignments[rep]?.length ?? 0} assigned</span>)}</div></section>}<section className="panel"><div className="panel-title"><div><p className="eyebrow">{isOwner ? "ALL LEADS" : "ASSIGNED TO YOU"}</p><h2>{isOwner ? `${leads.length.toLocaleString()} active leads` : `${myLeads.length.toLocaleString()} assigned leads`}</h2></div><input className="lead-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={isOwner ? "Search name, address, phone, area or rep" : "Search your leads"} aria-label="Search leads" />{!isOwner && <span className="lead-count-chip">{leftToCall.length} left to call</span>}</div><div className="lead-list">{shown.map((index) => { const lead = leads[index]; const status = outcomes[index] ?? (calledLeadIndexes.includes(index) ? "Called" : "Ready"); return <button className="lead-row" onClick={() => openLead(index)} key={index}><div className="avatar blue">{lead.name.split(" ").map((name) => name[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place}{lead.phone ? ` · ${lead.phone}` : " · No phone yet"}{isOwner && ` · ${assignee[index] ?? "Unassigned"}`}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${["Ready", "Installed"].includes(status) ? "ready" : ""}`}>{status}</span><span>›</span></button>; })}{listed.length > shown.length && <p className="lead-list-more">Showing the first 200 of {listed.length.toLocaleString()} leads. Search to find a specific one.</p>}{needle && !listed.length && <p className="lead-list-more">No leads match “{search}”.</p>}{!isOwner && !myLeads.length && <div className="empty-calendar"><span>○</span><p>You have no assigned leads yet. Your Owner will add leads to your queue.</p></div>}</div></section></section></main>;
 }
+
+const noLead: Lead = { name: "No leads yet", place: "", phone: "", address: "", pack: "No leads", score: 0, status: "", time: "", area: "" };
+
+const demoRepNames = ["Roniel", "Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen"];
 
 const allReps = ["Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen", "Jordan Blake", "Cameron Ross", "Taylor James", "Morgan Hill", "Casey Rivers", "Sam Carter", "Jamie Grant", "Drew Adams", "Roniel"];
 
@@ -160,7 +171,7 @@ function InstallLeaderboardView({ setTab, accountName, assignedRole, managedTeam
   return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Leaderboard" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><SignOutButton /></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">INSTALLS</p><h1>Leaderboard.</h1><p className="subtitle">Ranked by completed installs, with scheduled installs alongside.</p></div></header><section className="agent-total"><div><p className="eyebrow">AGENT · ALL TEAMS</p><h2>{totalInstalls} completed installs · {totalScheduled} scheduled</h2><p>{allReps.length} reps across {managedTeams.length} teams.</p></div><span>COMPLETED<br/><b>+ SCHEDULED</b></span></section>{isOwner && <section className="panel team-manager"><div><p className="eyebrow">TEAM SETUP</p><h2>Rename teams.</h2></div><div className="editable-team-list">{managedTeams.map((team) => <div key={team.id}><input aria-label={`${team.name} name`} value={team.name} onChange={(event) => setManagedTeams((items) => items.map((item) => item.id === team.id ? { ...item, name: event.target.value } : item))} /><span>{team.reps.length} reps</span><p className="team-rep-names">{team.reps.length ? team.reps.join(", ") : "No reps yet"}</p></div>)}</div></section>}<section className="leaderboard-layout"><article className="panel"><div className="panel-title"><div><p className="eyebrow">TEAMS</p><h2>Top 3 teams.</h2></div></div><div className="install-team-head"><span>Rank</span><span>Team</span><span>Reps</span><span>Scheduled</span><span>Installs</span></div>{teamRankings.slice(0, 3).map((team, index) => <div className="install-team-row" key={team.id}><span className="rank">{String(index + 1).padStart(2, "0")}</span><span className="team-rank-badge">{team.name[0]}</span><strong>{team.name}</strong><span>{team.reps.length} reps</span><span className="scheduled-count">{team.scheduled}</span><b>{team.installs}</b></div>)}</article><article className="panel"><div className="panel-title"><div><p className="eyebrow">INDIVIDUAL REPS</p><h2>Top 5 reps.</h2></div></div><div className="install-rank-head"><span>Rank</span><span>Rep</span><span>Team</span><span>Scheduled</span><span>Installs</span></div>{individualRankings.slice(0, 5).map((rep, index) => <div className="install-rank-row" key={rep.name}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div className="avatar blue">{rep.name.split(" ").map((part) => part[0]).join("")}</div><strong>{rep.name}</strong><span>{rep.team}</span><span className="scheduled-count">{rep.scheduled}</span><b>{rep.installs}</b></div>)}</article></section></section></main>;
 }
 
-function OperationsView({ repAssignment, setTab, accountName, assignedRole, submittedOrders, updateStatus, leadHistory, notifications, show }: { repAssignment: React.ReactNode; setTab: (tab: string) => void; accountName: string; assignedRole: string; submittedOrders: Order[]; updateStatus: (id: string, status: Order["status"], date?: string) => void; leadHistory: string[]; notifications: string[]; show: (message: string) => void }) {
+function OperationsView({ repAssignment, accounts, setTab, accountName, assignedRole, submittedOrders, updateStatus, leadHistory, notifications, show }: { repAssignment: React.ReactNode; accounts: React.ReactNode; setTab: (tab: string) => void; accountName: string; assignedRole: string; submittedOrders: Order[]; updateStatus: (id: string, status: Order["status"], date?: string) => void; leadHistory: string[]; notifications: string[]; show: (message: string) => void }) {
   const isOwner = assignedRole === "Owner";
   const navItems = isOwner ? appNav : assignedRole === "Sales Team Leader" ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
   const [search, setSearch] = useState("");
@@ -172,6 +183,7 @@ function OperationsView({ repAssignment, setTab, accountName, assignedRole, subm
       <div><p className="eyebrow">TEAM SETUP</p><h2>Assign a rep to a team</h2></div>
       {repAssignment}
     </section>}
+    {isOwner && accounts}
     <section className="operations-grid"><article className="panel"><div className="panel-title"><div><p className="eyebrow">INSTALL WORKFLOW</p><h2>Order status control.</h2></div></div><div className="operation-filters"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer, rep, or order" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All</option>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select></div>{orders.map((order) => <div className="operation-order" key={order.id}><div><strong>{order.customer}</strong><small>{order.id} · {order.rep}</small></div><span>{order.packageName}</span>{isOwner ? rescheduling === order.id ? (
       <form style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }} onSubmit={(event) => {
         event.preventDefault();
@@ -237,6 +249,14 @@ export default function Home() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  // "demo" uses the built-in demo accounts; "live" uses real accounts and leads from the private database.
+  const [authMode, setAuthMode] = useState<"checking" | "demo" | "live" | "setup">("checking");
+  const live = authMode === "live";
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [me, setMe] = useState<Account | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [setupCode, setSetupCode] = useState("");
+  const [setupName, setSetupName] = useState("");
   const [ownerAllTeams, setOwnerAllTeams] = useState(true);
   const [selectedTeam, setSelectedTeam] = useState("Team Alpha");
   const [assignedRole, setAssignedRole] = useState("Owner");
@@ -286,7 +306,7 @@ export default function Home() {
   const trackedLeads = leads.map((lead, index) => ({ ...lead, status: outcomes[index] ?? lead.status }));
   const [leadHistory, setLeadHistory] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<string[]>(["Operations workspace is ready."]);
-  const currentLead = leads[leadIndex];
+  const currentLead = leads[leadIndex] ?? noLead;
   const isOwner = assignedRole === "Owner";
   const isTeamLeader = assignedRole === "Sales Team Leader";
   const hour = new Date().getHours();
@@ -318,7 +338,42 @@ export default function Home() {
     show(`Order ${id} submitted for ${customer.name}`);
     return "";
   };
-  const signOut = () => { setIsAuthenticated(false); setUsername(""); setPassword(""); setLoginError(""); setNotice(""); setTab("Dashboard"); };
+  const signOut = () => {
+    if (live) {
+      void signOutLive();
+      setMe(null); setAccounts([]); setImportedLeads(null); setLeadAssignments({});
+      setCalledLeadIndexes([]); setLeadOutcomes({}); setLeadIndex(0);
+    }
+    setIsAuthenticated(false); setUsername(""); setPassword(""); setLoginError(""); setNotice(""); setTab("Dashboard");
+  };
+  // Loads the leads this account may see, and the team's accounts, from the private database.
+  const loadLive = async (user: Account) => {
+    const [serverLeads, team] = await Promise.all([listLeads(), listAccounts()]);
+    const reps = team.filter((account) => account.role !== "Owner");
+    const indexesFor = (id: number) => serverLeads.flatMap((lead, index) => lead.assignedTo === id ? [index] : []);
+    setAccounts(team);
+    setImportedLeads(serverLeads.map(toLead));
+    setLeadAssignments(user.role === "Owner" ? Object.fromEntries(reps.map((rep) => [rep.displayName, indexesFor(rep.id)])) : { [user.displayName]: serverLeads.map((_, index) => index) });
+    setLeadAssignmentRep((current) => reps.some((rep) => rep.displayName === current) ? current : reps[0]?.displayName ?? "");
+  };
+  const enterLive = (user: Account) => {
+    saveLeads(null); // real leads are never kept in the browser's storage
+    setMe(user); setAssignedRole(user.role); setAccountName(user.displayName);
+    setImportedLeads([]); setLeadAssignments({}); setCalledLeadIndexes([]); setLeadOutcomes({}); setLeadIndex(0); setAssignArea("All areas");
+    setIsAuthenticated(true);
+    loadLive(user).catch((error) => show(error instanceof Error ? error.message : "Couldn’t load leads."));
+  };
+  useEffect(() => {
+    let cancelled = false;
+    getSession().then((session) => {
+      if (cancelled) return;
+      if (!session.configured) { setAuthMode("demo"); return; }
+      setAuthMode(session.needsSetup ? "setup" : "live");
+      if (session.user) enterLive(session.user);
+    }).catch((error) => { if (!cancelled) { setAuthMode("live"); setLoginError(error.message); } });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const openSaleSubmission = () => {
     rememberCall();
     setSaleLeadIndex(leadIndex);
@@ -330,6 +385,19 @@ export default function Home() {
     setSaleFormOpen(true);
   };
   const assignLeads = () => {
+    if (live) {
+      const rep = accounts.find((account) => account.displayName === leadAssignmentRep);
+      if (!rep || !me) return;
+      assignLeadsLive(rep.id, leadAssignmentCount, assignArea).then(async ({ assigned }) => {
+        await loadLive(me);
+        if (!assigned) { show("There are no unassigned leads left."); return; }
+        const message = `${assigned} lead${assigned === 1 ? "" : "s"} assigned to ${rep.displayName}`;
+        setLeadHistory((items) => [message, ...items]);
+        setNotifications((items) => [message, ...items]);
+        show(message);
+      }).catch((error) => show(error instanceof Error ? error.message : "Couldn’t assign leads."));
+      return;
+    }
     const claimed = new Set(Object.values(leadAssignments).flat());
     const available = leads.map((_, index) => index).filter((index) => !claimed.has(index) && (assignArea === "All areas" || leads[index].area === assignArea));
     const indexes = available.slice(0, leadAssignmentCount);
@@ -350,6 +418,17 @@ export default function Home() {
     const lists = await Promise.all(Array.from(files).map(async (file) => leadsFromCsv(await file.text(), file.name.replace(/\.csv$/i, ""))));
     const imported = lists.flat();
     if (!imported.length) { show("No leads found in that file."); return; }
+    if (live && me) {
+      show(`Uploading ${imported.length.toLocaleString()} leads…`);
+      try {
+        const { added, updated } = await uploadLeads(imported);
+        await loadLive(me);
+        show(`${added.toLocaleString()} new leads added${updated ? `, ${updated.toLocaleString()} updated` : ""}`);
+      } catch (error) {
+        show(error instanceof Error ? error.message : "Upload failed.");
+      }
+      return;
+    }
     setImportedLeads(imported);
     resetLeadWork();
     const saved = saveLeads(imported);
@@ -377,6 +456,14 @@ export default function Home() {
   if (!isAuthenticated) {
     const signIn = (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+      if (authMode === "checking" || signingIn) return;
+      if (authMode === "live") {
+        setSigningIn(true);
+        signInLive(username, password).then(({ user }) => { setPassword(""); enterLive(user); })
+          .catch((error) => setLoginError(error instanceof Error ? error.message : "Sign-in failed."))
+          .finally(() => setSigningIn(false));
+        return;
+      }
       if (username === "Agent" && password === "000") {
         setAssignedRole("Owner");
         setAccountName("Agent");
@@ -398,7 +485,15 @@ export default function Home() {
       }
       setLoginError("Those details don’t match the demo account.");
     };
-    return <main className="login-page"><section className="login-panel"><div className="login-brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="login-copy"><p className="eyebrow">AGENT DIAL</p><h1>Welcome back.</h1><p>Sign in to your operations workspace.</p></div><form onSubmit={signIn}><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Enter username" /></label><label>Password<input autoComplete="current-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="Enter password" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit">Sign in to AGENT Dial →</button></form><p className="demo-note">Demo admin: <b>Agent</b> / <b>000</b><br/>Demo Sales Rep: <b>roniel</b> / <b>000</b><br/>Demo Team Leader: <b>marcus</b> / <b>000</b></p></section><aside className="login-art"><div className="art-grid"/><div className="art-copy"><p className="eyebrow">ONE PLATFORM. ONE PACE.</p><h2>Every lead,<br/>moving forward.</h2><p>Dial, schedule, install, and grow—all from the AGENT command center.</p></div></aside></main>;
+    const setUpOwner = (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      setSigningIn(true);
+      createOwner({ code: setupCode, displayName: setupName, username, password })
+        .then(({ user }) => { setPassword(""); setSetupCode(""); setAuthMode("live"); enterLive(user); })
+        .catch((error) => setLoginError(error instanceof Error ? error.message : "Setup failed."))
+        .finally(() => setSigningIn(false));
+    };
+    return <main className="login-page"><section className="login-panel"><div className="login-brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="login-copy"><p className="eyebrow">AGENT DIAL</p><h1>Welcome back.</h1><p>Sign in to your operations workspace.</p></div>{authMode === "setup" ? <form onSubmit={setUpOwner}><p className="setup-note">First-time setup: create the owner account. You need the setup code you saved in Vercel.</p><label>Setup code<input type="password" autoComplete="off" value={setupCode} onChange={(event) => { setSetupCode(event.target.value); setLoginError(""); }} /></label><label>Your name<input value={setupName} onChange={(event) => setSetupName(event.target.value)} placeholder="Adam" /></label><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Choose a username" /></label><label>Password<input autoComplete="new-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="At least 8 characters" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit" disabled={signingIn}>Create owner account →</button></form> : <form onSubmit={signIn}><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Enter username" /></label><label>Password<input autoComplete="current-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="Enter password" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit" disabled={authMode === "checking" || signingIn}>{signingIn ? "Signing in…" : "Sign in to AGENT Dial →"}</button></form>}{authMode === "demo" && <p className="demo-note">Demo admin: <b>Agent</b> / <b>000</b><br/>Demo Sales Rep: <b>roniel</b> / <b>000</b><br/>Demo Team Leader: <b>marcus</b> / <b>000</b></p>}</section><aside className="login-art"><div className="art-grid"/><div className="art-copy"><p className="eyebrow">ONE PLATFORM. ONE PACE.</p><h2>Every lead,<br/>moving forward.</h2><p>Dial, schedule, install, and grow—all from the AGENT command center.</p></div></aside></main>;
   }
 
   const repAssignment = isOwner && <RepAssignment managedTeams={managedTeams} setManagedTeams={setManagedTeams}
@@ -406,11 +501,11 @@ export default function Home() {
 
   const renderTab = () => {
   if (tab === "Operations") {
-    return <><OperationsView repAssignment={repAssignment} setTab={setTab} accountName={accountName} assignedRole={assignedRole} submittedOrders={submittedOrders} updateStatus={updateStatus} leadHistory={leadHistory} notifications={notifications} show={show} />{notice && <div className="toast">✓ {notice}</div>}</>;
+    return <><OperationsView repAssignment={repAssignment} accounts={live && me ? <AccountsPanel accounts={accounts} me={me.username} reload={() => loadLive(me)} show={show} /> : null} setTab={setTab} accountName={accountName} assignedRole={assignedRole} submittedOrders={submittedOrders} updateStatus={updateStatus} leadHistory={leadHistory} notifications={notifications} show={show} />{notice && <div className="toast">✓ {notice}</div>}</>;
   }
 
   if (tab === "Leads") {
-    return <><LeadsView leads={leads} leadsImported={importedLeads !== null} importLeads={importLeads} clearImportedLeads={clearImportedLeads} assignArea={assignArea} setAssignArea={setAssignArea} outcomes={outcomes} setTab={setTab} accountName={accountName} assignedRole={assignedRole} assignments={leadAssignments} calledLeadIndexes={calledLeadIndexes} leadAssignmentRep={leadAssignmentRep} setLeadAssignmentRep={setLeadAssignmentRep} leadAssignmentCount={leadAssignmentCount} setLeadAssignmentCount={setLeadAssignmentCount} assignLeads={assignLeads} openLead={(index) => { setLeadIndex(index); setTab("Dialer"); }} />{notice && <div className="toast">✓ {notice}</div>}</>;
+    return <><LeadsView leads={leads} reps={live ? accounts.filter((account) => account.role !== "Owner").map((account) => account.displayName) : demoRepNames} live={live} leadsImported={importedLeads !== null} importLeads={importLeads} clearImportedLeads={clearImportedLeads} assignArea={assignArea} setAssignArea={setAssignArea} outcomes={outcomes} setTab={setTab} accountName={accountName} assignedRole={assignedRole} assignments={leadAssignments} calledLeadIndexes={calledLeadIndexes} leadAssignmentRep={leadAssignmentRep} setLeadAssignmentRep={setLeadAssignmentRep} leadAssignmentCount={leadAssignmentCount} setLeadAssignmentCount={setLeadAssignmentCount} assignLeads={assignLeads} openLead={(index) => { setLeadIndex(index); setTab("Dialer"); }} />{notice && <div className="toast">✓ {notice}</div>}</>;
   }
 
   if (tab === "Calendar") {

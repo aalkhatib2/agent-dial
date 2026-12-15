@@ -1,8 +1,8 @@
 // Turns a lead list exported as CSV (for example the files in private-leads/)
-// into the leads the app works with. Imported leads stay in this browser only;
-// nothing here sends them anywhere.
+// into the leads the app works with. In demo mode imported leads stay in this
+// browser; when the database is connected the Leads page sends them to it.
 
-export type Lead = { name: string; place: string; phone: string; address: string; pack: string; score: number; status: string; time: string; area: string };
+export type Lead = { name: string; place: string; phone: string; address: string; pack: string; score: number; status: string; time: string; area: string; key?: string; raw?: Record<string, string> };
 
 const STORAGE_KEY = "agent-dial-leads";
 
@@ -44,6 +44,7 @@ export function leadsFromCsv(text: string, fallbackArea = "Imported"): Lead[] {
     first: column("First name", "First"), last: column("Last name", "Last"), name: column("Name", "Full name"),
     address: column("Address", "Street"), city: column("City"), state: column("State"), zip: column("ZIP", "Zip code"),
     area: column("Area"), group: column("Group"), phone: column("Phone", "Phone number"), fiber: column("Frontier fiber on block"),
+    id: column("Lead ID", "ID"),
   };
   return rows.map((row) => {
     const city = titleCase(at(row, col.city));
@@ -63,6 +64,8 @@ export function leadsFromCsv(text: string, fallbackArea = "Imported"): Lead[] {
       status: "New",
       time: "Imported",
       area,
+      key: at(row, col.id) || undefined,
+      raw: Object.fromEntries(header.map((name, index) => [name.trim(), at(row, index)]).filter(([name, value]) => name && value)),
     };
   }).filter((lead) => lead.address || lead.name !== "Unknown");
 }
@@ -80,7 +83,7 @@ export function loadSavedLeads(): Lead[] | null {
 /** Returns false when the browser refuses to store the list (for example it is too large). */
 export function saveLeads(leads: Lead[] | null): boolean {
   try {
-    if (leads) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(leads));
+    if (leads) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(leads.map((lead) => ({ ...lead, key: undefined, raw: undefined }))));
     else window.localStorage.removeItem(STORAGE_KEY);
     return true;
   } catch {
