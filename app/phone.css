@@ -200,3 +200,49 @@
 
 @media (max-width: 760px) { .login-panel input { font-size: 16px; } }
 @media (max-width: 350px) { .ph-main { padding-left: 16px; padding-right: 16px; } .ph-sheet { margin-left: -16px; margin-right: -16px; } .ph-who h1 { font-size: 40px; line-height: 42px; } .ph-two strong { font-size: 30px; } .ph-pay { gap: 10px; } }
+
+.sidebar { overflow-y: auto; }
+.workspace-nav { display: grid; gap: 12px; padding: 16px 0; }
+.workspace-nav .nav-label {
+  padding: 4px 12px 6px;
+  color: #909baa;
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+  font: 700 10px/14px system-ui;
+}
+.workspace-nav button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  color: #c4cbd6;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 14px;
+}
+.workspace-nav button:hover { background: #202630; }
+.workspace-nav button.active { background: #23314b; color: white; font-weight: 600; }
+.workspace-nav .active svg { color: #85b4ff; }
+body:has(.ph-drawer[open]) { overflow: hidden; }
+.ph .ph-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(86vw, 340px);
+  height: 100dvh;
+  max-height: none;
+  padding: max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
+  border: none;
+  background: #111c31;
+  color: white;
+  overscroll-behavior: contain;
+}
+.ph-drawer::backdrop { background: rgb(5 12 24 / 58%); }
+.ph-drawer .ph-brand p { margin: 4px 0 0; color: #b4c3dc; font-size: 13px; }
+.ph-drawer .workspace-nav button, .ph-drawer .ph-menu button { min-height: 46px; font-size: 16px; color: white; }
+.ph-drawer .ph-menu { border-top: 1px solid #33435f; }
+.ph-drawer .ph-menu button + button { border: none; }
+.ph-plain-head .ph-avatar { margin-left: auto; order: 2; }
+.ph-call-head .ph-avatar { background: #1e2d49; }
