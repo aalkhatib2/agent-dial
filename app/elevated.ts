@@ -1,8 +1,9 @@
 // Sends each sale to ELEVATED, which keeps one sales record for the field team
 // (ELEVATED) and the virtual team (AGENT Dial). The browser posts to this app's
-// own /api/orders, which adds the shared secret and passes it on; the secret
-// never reaches the browser. ELEVATED puts the sale on its "Virtual orders"
-// review tab, and the office approves it before it is paid.
+// own /api/orders (api/orders.js), which checks the rep is signed in, adds the
+// shared secret and passes it on under the rep's account name; the secret never
+// reaches the browser. ELEVATED puts the sale on its "Virtual orders" review
+// tab, and the office approves it before it is paid.
 
 import type { ElevatedState, MobileSale } from "./rules";
 
