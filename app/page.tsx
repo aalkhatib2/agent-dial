@@ -21,19 +21,22 @@ import { PhoneApp, useIsPhone, Navigation, appNav } from "./phone";
 import type { NewSale } from "./phone";
 import { stackPayout, teamLeaders, teamCompensation, overrideRate, orderStatuses, DAILY_DIAL_TARGET, formatMoney, fromKey, orderProfit, orderWeek, ownerWifiPay, sellerPayout, shortDay, todayKey, weekLabel, weekStart } from "./rules";
 import type { Order } from "./rules";
+import { leadsFromCsv, loadSavedLeads, saveLeads } from "./lead-import";
+import type { Lead } from "./lead-import";
 
-const leads = [
-  { name: "Avery Collins", place: "Atlanta, GA", phone: "(404) 555-0182", address: "1843 Juniper Street, Atlanta, GA 30303", pack: "Meta Hot Leads", score: 96, status: "Ready", time: "2m ago" },
-  { name: "Jordan Parker", place: "Marietta, GA", phone: "(678) 555-0127", address: "86 Maplewood Lane, Marietta, GA 30060", pack: "Fresh Drop", score: 91, status: "New", time: "7m ago" },
-  { name: "Sasha Brooks", place: "Decatur, GA", phone: "(470) 555-0176", address: "412 West Ponce Ave, Decatur, GA 30030", pack: "Public Leads", score: 84, status: "Follow up", time: "12m ago" },
-  { name: "Mila Ortiz", place: "Sandy Springs, GA", phone: "(770) 555-0191", address: "250 Lake Forest Drive, Sandy Springs, GA 30328", pack: "Meta Hot Leads", score: 93, status: "Ready", time: "18m ago" },
-  { name: "Morgan Reed", place: "Atlanta, GA", phone: "(404) 555-0164", address: "245 Pinehurst Drive, Atlanta, GA 30309", pack: "Appointment", score: 98, status: "Booked", time: "Today, 10:30 AM" },
-  { name: "Riley Chen", place: "Smyrna, GA", phone: "(770) 555-0138", address: "19 Atlanta Road, Smyrna, GA 30080", pack: "Fresh Drop", score: 89, status: "New", time: "25m ago" },
-  { name: "Devon Price", place: "Roswell, GA", phone: "(678) 555-0149", address: "731 Canton Street, Roswell, GA 30075", pack: "Public Leads", score: 82, status: "Ready", time: "31m ago" },
-  { name: "Harper Ellis", place: "Tucker, GA", phone: "(470) 555-0113", address: "58 Main Street, Tucker, GA 30084", pack: "Meta Hot Leads", score: 90, status: "Ready", time: "38m ago" },
-  { name: "Quinn Foster", place: "Dunwoody, GA", phone: "(404) 555-0155", address: "364 Mount Vernon Road, Dunwoody, GA 30338", pack: "Fresh Drop", score: 87, status: "New", time: "44m ago" },
-  { name: "Rowan Hayes", place: "Kennesaw, GA", phone: "(770) 555-0170", address: "92 Cherokee Street, Kennesaw, GA 30144", pack: "Public Leads", score: 80, status: "New", time: "52m ago" },
+const demoLeads: Lead[] = [
+  { area: "Demo", name: "Avery Collins", place: "Atlanta, GA", phone: "(404) 555-0182", address: "1843 Juniper Street, Atlanta, GA 30303", pack: "Meta Hot Leads", score: 96, status: "Ready", time: "2m ago" },
+  { area: "Demo", name: "Jordan Parker", place: "Marietta, GA", phone: "(678) 555-0127", address: "86 Maplewood Lane, Marietta, GA 30060", pack: "Fresh Drop", score: 91, status: "New", time: "7m ago" },
+  { area: "Demo", name: "Sasha Brooks", place: "Decatur, GA", phone: "(470) 555-0176", address: "412 West Ponce Ave, Decatur, GA 30030", pack: "Public Leads", score: 84, status: "Follow up", time: "12m ago" },
+  { area: "Demo", name: "Mila Ortiz", place: "Sandy Springs, GA", phone: "(770) 555-0191", address: "250 Lake Forest Drive, Sandy Springs, GA 30328", pack: "Meta Hot Leads", score: 93, status: "Ready", time: "18m ago" },
+  { area: "Demo", name: "Morgan Reed", place: "Atlanta, GA", phone: "(404) 555-0164", address: "245 Pinehurst Drive, Atlanta, GA 30309", pack: "Appointment", score: 98, status: "Booked", time: "Today, 10:30 AM" },
+  { area: "Demo", name: "Riley Chen", place: "Smyrna, GA", phone: "(770) 555-0138", address: "19 Atlanta Road, Smyrna, GA 30080", pack: "Fresh Drop", score: 89, status: "New", time: "25m ago" },
+  { area: "Demo", name: "Devon Price", place: "Roswell, GA", phone: "(678) 555-0149", address: "731 Canton Street, Roswell, GA 30075", pack: "Public Leads", score: 82, status: "Ready", time: "31m ago" },
+  { area: "Demo", name: "Harper Ellis", place: "Tucker, GA", phone: "(470) 555-0113", address: "58 Main Street, Tucker, GA 30084", pack: "Meta Hot Leads", score: 90, status: "Ready", time: "38m ago" },
+  { area: "Demo", name: "Quinn Foster", place: "Dunwoody, GA", phone: "(404) 555-0155", address: "364 Mount Vernon Road, Dunwoody, GA 30338", pack: "Fresh Drop", score: 87, status: "New", time: "44m ago" },
+  { area: "Demo", name: "Rowan Hayes", place: "Kennesaw, GA", phone: "(770) 555-0170", address: "92 Cherokee Street, Kennesaw, GA 30144", pack: "Public Leads", score: 80, status: "New", time: "52m ago" },
 ];
+
 
 const team = [
   ["01", "Marcus Lee", "M", "0", "$0", "0%", "blue"],
@@ -98,14 +101,20 @@ function RepSearchPicker({ reps, value, onChange, label = "Sales rep" }: { reps:
   return <><label className="rep-search">Search reps<input type="search" value={query} onChange={(event) => search(event.target.value)} placeholder="Type a name" aria-label="Search reps" /></label><label>{label}<select value={matches.includes(value) ? value : ""} disabled={!matches.length} onChange={(event) => onChange(event.target.value)}>{matches.length ? matches.map((rep) => <option key={rep}>{rep}</option>) : <option value="">No reps match</option>}</select></label></>;
 }
 
-function LeadsView({ outcomes, setTab, accountName, assignedRole, assignments, calledLeadIndexes, leadAssignmentRep, setLeadAssignmentRep, leadAssignmentCount, setLeadAssignmentCount, assignLeads, openLead }: { outcomes: Record<number, string>; setTab: (tab: string) => void; accountName: string; assignedRole: string; assignments: Record<string, number[]>; calledLeadIndexes: number[]; leadAssignmentRep: string; setLeadAssignmentRep: (rep: string) => void; leadAssignmentCount: number; setLeadAssignmentCount: (count: number) => void; assignLeads: () => void; openLead: (index: number) => void }) {
+function LeadsView({ leads, leadsImported, importLeads, clearImportedLeads, assignArea, setAssignArea, outcomes, setTab, accountName, assignedRole, assignments, calledLeadIndexes, leadAssignmentRep, setLeadAssignmentRep, leadAssignmentCount, setLeadAssignmentCount, assignLeads, openLead }: { leads: Lead[]; leadsImported: boolean; importLeads: (files: FileList) => void; clearImportedLeads: () => void; assignArea: string; setAssignArea: (area: string) => void; outcomes: Record<number, string>; setTab: (tab: string) => void; accountName: string; assignedRole: string; assignments: Record<string, number[]>; calledLeadIndexes: number[]; leadAssignmentRep: string; setLeadAssignmentRep: (rep: string) => void; leadAssignmentCount: number; setLeadAssignmentCount: (count: number) => void; assignLeads: () => void; openLead: (index: number) => void }) {
   const isOwner = assignedRole === "Owner";
   const navItems = isOwner ? appNav : assignedRole === "Sales Team Leader" ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
   const reps = ["Roniel", "Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen"];
   const myLeads = assignments[accountName] ?? [];
   const leftToCall = myLeads.filter((index) => !calledLeadIndexes.includes(index));
-  const unassigned = leads.filter((_, index) => !Object.values(assignments).flat().includes(index)).length;
-  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Leads" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">{isOwner ? "LEAD DISTRIBUTION" : "MY LEAD QUEUE"}</p><h1>Leads.</h1><p className="subtitle">{isOwner ? `${unassigned} unassigned leads available.` : `${leftToCall.length} lead${leftToCall.length === 1 ? "" : "s"} left to call.`}</p></div></header>{isOwner && <section className="panel lead-assignment"><div><p className="eyebrow">ASSIGN LEADS</p><h2>Distribute the available queue.</h2><p>Assign a set number of unclaimed leads to each rep.</p></div><div className="assignment-controls"><RepSearchPicker reps={reps} value={leadAssignmentRep} onChange={setLeadAssignmentRep} /><label>Lead amount<input type="number" min="1" max={Math.max(1, unassigned)} value={leadAssignmentCount} onChange={(event) => setLeadAssignmentCount(Math.max(1, Number(event.target.value)))} /></label><button className="new-lead" disabled={!unassigned || !leadAssignmentRep} onClick={assignLeads}>Assign leads</button></div><div className="assignment-summary">{reps.map((rep) => <span key={rep}><b>{rep}</b>{assignments[rep]?.length ?? 0} assigned</span>)}</div></section>}<section className="panel"><div className="panel-title"><div><p className="eyebrow">{isOwner ? "ALL LEADS" : "ASSIGNED TO YOU"}</p><h2>{isOwner ? `${leads.length} active leads` : `${myLeads.length} assigned leads`}</h2></div>{!isOwner && <span className="lead-count-chip">{leftToCall.length} left to call</span>}</div><div className="lead-list">{(isOwner ? leads.map((_, index) => index) : myLeads).map((index) => { const lead = leads[index]; const status = outcomes[index] ?? (calledLeadIndexes.includes(index) ? "Called" : "Ready"); return <button className="lead-row" onClick={() => openLead(index)} key={lead.name}><div className="avatar blue">{lead.name.split(" ").map((name) => name[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place} · {lead.phone}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${["Ready", "Installed"].includes(status) ? "ready" : ""}`}>{status}</span><span>›</span></button>; })}{!isOwner && !myLeads.length && <div className="empty-calendar"><span>○</span><p>You have no assigned leads yet. Your Owner will add leads to your queue.</p></div>}</div></section></section></main>;
+  const claimed = new Set(Object.values(assignments).flat());
+  const areas = [...new Set(leads.map((lead) => lead.area))].sort();
+  const unassignedIn = (area: string) => leads.filter((lead, index) => !claimed.has(index) && (area === "All areas" || lead.area === area)).length;
+  const unassigned = unassignedIn("All areas");
+  const available = unassignedIn(assignArea);
+  const listed = isOwner ? leads.map((_, index) => index) : myLeads;
+  const shown = listed.slice(0, 200);
+  return <main className="app-shell"><aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div><Navigation items={navItems} active="Leads" go={setTab} /><div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{accountName[0]}</div><div><strong>{accountName}</strong><small>{assignedRole}</small></div><span>•••</span></div></div></aside><section className="workspace-main"><header><div><p className="eyebrow">{isOwner ? "LEAD DISTRIBUTION" : "MY LEAD QUEUE"}</p><h1>Leads.</h1><p className="subtitle">{isOwner ? `${unassigned} unassigned leads available.` : `${leftToCall.length} lead${leftToCall.length === 1 ? "" : "s"} left to call.`}</p></div></header>{isOwner && <section className="panel lead-assignment"><div><p className="eyebrow">ASSIGN LEADS</p><h2>Distribute the available queue.</h2><p>Assign a set number of unclaimed leads to each rep.</p></div><div className="assignment-controls"><RepSearchPicker reps={reps} value={leadAssignmentRep} onChange={setLeadAssignmentRep} />{areas.length > 1 && <label>Area<select value={assignArea} onChange={(event) => setAssignArea(event.target.value)}><option>All areas</option>{areas.map((area) => <option key={area}>{area}</option>)}</select></label>}<label>Lead amount<input type="number" min="1" max={Math.max(1, available)} value={leadAssignmentCount} onChange={(event) => setLeadAssignmentCount(Math.max(1, Number(event.target.value)))} /></label><button className="new-lead" disabled={!available || !leadAssignmentRep} onClick={assignLeads}>Assign leads</button></div><div className="lead-import"><div><b>{leadsImported ? `${leads.length.toLocaleString()} imported leads` : "Showing demo leads"}</b><span>{leadsImported ? `${available.toLocaleString()} unassigned in ${assignArea === "All areas" ? "all areas" : assignArea}. Saved in this browser only.` : "Import a CSV lead list, such as a file from private-leads, to replace them."}</span></div><label className="import-button">Import CSV<input type="file" accept=".csv,text/csv" multiple onChange={(event) => { if (event.target.files?.length) importLeads(event.target.files); event.target.value = ""; }} /></label>{leadsImported && <button className="plain-button" onClick={clearImportedLeads}>Back to demo leads</button>}</div><div className="assignment-summary">{reps.map((rep) => <span key={rep}><b>{rep}</b>{assignments[rep]?.length ?? 0} assigned</span>)}</div></section>}<section className="panel"><div className="panel-title"><div><p className="eyebrow">{isOwner ? "ALL LEADS" : "ASSIGNED TO YOU"}</p><h2>{isOwner ? `${leads.length.toLocaleString()} active leads` : `${myLeads.length.toLocaleString()} assigned leads`}</h2></div>{!isOwner && <span className="lead-count-chip">{leftToCall.length} left to call</span>}</div><div className="lead-list">{shown.map((index) => { const lead = leads[index]; const status = outcomes[index] ?? (calledLeadIndexes.includes(index) ? "Called" : "Ready"); return <button className="lead-row" onClick={() => openLead(index)} key={index}><div className="avatar blue">{lead.name.split(" ").map((name) => name[0]).join("")}</div><div className="lead-person"><strong>{lead.name}</strong><span>{lead.place}{lead.phone ? ` · ${lead.phone}` : " · No phone yet"}</span></div><span className="pack-pill">{lead.pack}</span><span className="score">{lead.score}</span><span className={`status ${["Ready", "Installed"].includes(status) ? "ready" : ""}`}>{status}</span><span>›</span></button>; })}{listed.length > shown.length && <p className="lead-list-more">Showing the first 200 of {listed.length.toLocaleString()} leads.</p>}{!isOwner && !myLeads.length && <div className="empty-calendar"><span>○</span><p>You have no assigned leads yet. Your Owner will add leads to your queue.</p></div>}</div></section></section></main>;
 }
 
 const allReps = ["Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen", "Jordan Blake", "Cameron Ross", "Taylor James", "Morgan Hill", "Casey Rivers", "Sam Carter", "Jamie Grant", "Drew Adams", "Roniel"];
@@ -178,7 +187,7 @@ function OperationsView({ repAssignment, setTab, accountName, assignedRole, subm
     ) : <span className={order.status === "Installed" ? "status ready" : "status"}>{order.status}</span>}</div>)}{!orders.length && <div className="empty-calendar"><span>○</span><p>{submittedOrders.length ? "No orders match these filters." : "Submitted orders will appear here."}</p></div>}</article><article className="panel"><div className="panel-title"><div><p className="eyebrow">NOTIFICATIONS</p><h2>Recent activity.</h2></div></div><div className="activity-list">{notifications.map((item, index) => <p key={`${item}-${index}`}><i/> {item}</p>)}</div><div className="panel-title operations-history-title"><div><p className="eyebrow">LEAD ASSIGNMENT HISTORY</p><h2>Latest changes.</h2></div></div><div className="activity-list">{leadHistory.length ? leadHistory.map((item, index) => <p key={`${item}-${index}`}><i/> {item}</p>) : <p className="muted-activity">No lead assignments yet.</p>}</div></article></section></section></main>;
 }
 
-function SplitCalendarView({ setTab, nav, accountName, assignedRole, appointments, submittedOrders, calendarMode, setCalendarMode }: { setTab: (tab: string) => void; nav: string[]; accountName: string; assignedRole: string; appointments: { leadIndex: number; date: string; time: string }[]; submittedOrders: Order[]; calendarMode: "appointments" | "installs"; setCalendarMode: (mode: "appointments" | "installs") => void }) {
+function SplitCalendarView({ leads, setTab, nav, accountName, assignedRole, appointments, submittedOrders, calendarMode, setCalendarMode }: { leads: Lead[];  setTab: (tab: string) => void; nav: string[]; accountName: string; assignedRole: string; appointments: { leadIndex: number; date: string; time: string }[]; submittedOrders: Order[]; calendarMode: "appointments" | "installs"; setCalendarMode: (mode: "appointments" | "installs") => void }) {
   const currentDate = new Date();
   const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
   const monthDays = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
@@ -213,6 +222,9 @@ export default function Home() {
   const [dialing, setDialing] = useState(false);
   const [notice, setNotice] = useState("");
   const [pack, setPack] = useState("Meta Hot Leads");
+  const [importedLeads, setImportedLeads] = useState<Lead[] | null>(() => loadSavedLeads());
+  const leads = importedLeads ?? demoLeads;
+  const [assignArea, setAssignArea] = useState("All areas");
   const [leadIndex, setLeadIndex] = useState(0);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [username, setUsername] = useState("");
@@ -238,7 +250,7 @@ export default function Home() {
   const [appointmentDate, setAppointmentDate] = useState(new Date().toISOString().slice(0, 10));
   const [appointmentTime, setAppointmentTime] = useState("10:00");
   const [calendarMode, setCalendarMode] = useState<"appointments" | "installs">("appointments");
-  const [leadAssignments, setLeadAssignments] = useState<Record<string, number[]>>({ Roniel: [3, 1, 2, 4], "Marcus Lee": [5, 6], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] });
+  const [leadAssignments, setLeadAssignments] = useState<Record<string, number[]>>(() => importedLeads ? { Roniel: [], "Marcus Lee": [], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] } : { Roniel: [3, 1, 2, 4], "Marcus Lee": [5, 6], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] });
   const [leadAssignmentRep, setLeadAssignmentRep] = useState("Roniel");
   const [leadAssignmentCount, setLeadAssignmentCount] = useState(1);
   const [managedTeams, setManagedTeams] = useState<{ id: string; name: string; reps: string[] }[]>(() => {
@@ -312,14 +324,32 @@ export default function Home() {
   };
   const assignLeads = () => {
     const claimed = new Set(Object.values(leadAssignments).flat());
-    const available = leads.map((_, index) => index).filter((index) => !claimed.has(index));
+    const available = leads.map((_, index) => index).filter((index) => !claimed.has(index) && (assignArea === "All areas" || leads[index].area === assignArea));
     const indexes = available.slice(0, leadAssignmentCount);
     if (!indexes.length) { show("There are no unassigned leads left."); return; }
     setLeadAssignments((current) => ({ ...current, [leadAssignmentRep]: [...(current[leadAssignmentRep] ?? []), ...indexes] }));
     setLeadHistory((items) => [`${indexes.length} lead${indexes.length === 1 ? "" : "s"} assigned to ${leadAssignmentRep}`, ...items]);
     setNotifications((items) => [`${indexes.length} new lead${indexes.length === 1 ? "" : "s"} assigned to ${leadAssignmentRep}`, ...items]);
     show(`${indexes.length} lead${indexes.length === 1 ? "" : "s"} assigned to ${leadAssignmentRep}`);
+  };  // Imported lead lists replace the demo leads. Lead positions change, so old assignments and call marks are cleared.
+  const resetLeadWork = () => {
+    setLeadAssignments((current) => Object.fromEntries(Object.keys(current).map((rep) => [rep, []])));
+    setCalledLeadIndexes([]);
+    setLeadOutcomes({});
+    setLeadIndex(0);
+    setAssignArea("All areas");
   };
+  const importLeads = async (files: FileList) => {
+    const lists = await Promise.all(Array.from(files).map(async (file) => leadsFromCsv(await file.text(), file.name.replace(/\.csv$/i, ""))));
+    const imported = lists.flat();
+    if (!imported.length) { show("No leads found in that file."); return; }
+    setImportedLeads(imported);
+    resetLeadWork();
+    const saved = saveLeads(imported);
+    show(`${imported.length.toLocaleString()} leads imported${saved ? "" : " (too large to keep after a refresh)"}`);
+  };
+  const clearImportedLeads = () => { setImportedLeads(null); saveLeads(null); resetLeadWork(); show("Back to demo leads"); };
+
   const saleContactIndexes = [leadIndex, ...calledLeadIndexes.filter((index) => index !== leadIndex)];
   const metrics = [["Dials today", String(dialsToday), "0%", "→"], ["Conversations", "0", "0% connect", "→"], ["Pending installs", String(pending.length), `${pending.filter((order) => order.installDate === todayKey()).length} today`, "→"], ["Potential commission", "$0", "0 installs", "→"]];
 
@@ -373,11 +403,11 @@ export default function Home() {
   }
 
   if (tab === "Leads") {
-    return <><LeadsView outcomes={outcomes} setTab={setTab} accountName={accountName} assignedRole={assignedRole} assignments={leadAssignments} calledLeadIndexes={calledLeadIndexes} leadAssignmentRep={leadAssignmentRep} setLeadAssignmentRep={setLeadAssignmentRep} leadAssignmentCount={leadAssignmentCount} setLeadAssignmentCount={setLeadAssignmentCount} assignLeads={assignLeads} openLead={(index) => { setLeadIndex(index); setTab("Dialer"); }} />{notice && <div className="toast">✓ {notice}</div>}</>;
+    return <><LeadsView leads={leads} leadsImported={importedLeads !== null} importLeads={importLeads} clearImportedLeads={clearImportedLeads} assignArea={assignArea} setAssignArea={setAssignArea} outcomes={outcomes} setTab={setTab} accountName={accountName} assignedRole={assignedRole} assignments={leadAssignments} calledLeadIndexes={calledLeadIndexes} leadAssignmentRep={leadAssignmentRep} setLeadAssignmentRep={setLeadAssignmentRep} leadAssignmentCount={leadAssignmentCount} setLeadAssignmentCount={setLeadAssignmentCount} assignLeads={assignLeads} openLead={(index) => { setLeadIndex(index); setTab("Dialer"); }} />{notice && <div className="toast">✓ {notice}</div>}</>;
   }
 
   if (tab === "Calendar") {
-    return <SplitCalendarView setTab={setTab} nav={nav} accountName={accountName} assignedRole={assignedRole} appointments={appointments} submittedOrders={submittedOrders} calendarMode={calendarMode} setCalendarMode={setCalendarMode} />;
+    return <SplitCalendarView leads={leads} setTab={setTab} nav={nav} accountName={accountName} assignedRole={assignedRole} appointments={appointments} submittedOrders={submittedOrders} calendarMode={calendarMode} setCalendarMode={setCalendarMode} />;
   }
 
   if (tab === "Calendar") {
