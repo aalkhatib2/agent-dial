@@ -2,15 +2,17 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { DAILY_DIAL_TARGET, addDays, clock, dayKey, formatMoney as money, fromKey, orderProfit, orderWeek, repPayGrid, sellerPayout, shortDay, stackPayout, todayKey, weekLabel, weekStart } from "./rules";
-import type { Order } from "./rules";
+import { DAILY_DIAL_TARGET, addDays, mobileLines, mobilePlans, clock, dayKey, formatMoney as money, fromKey, orderProfit, orderWeek, repPayGrid, sellerPayout, shortDay, stackPayout, todayKey, weekLabel, weekStart } from "./rules";
+import type { MobileSale, Order } from "./rules";
+import { elevatedLabel } from "./elevated";
 import "./phone.css";
 
 type Lead = { name: string; place: string; phone: string; address: string; pack: string; score: number; status: string };
 type Team = { id: string; name: string; reps: string[] };
 type Appointment = { leadIndex: number; date: string; time: string };
 type CalendarMode = "appointments" | "installs";
-export type NewSale = { leadIndex: number; packageName: string; wifi: boolean; security: boolean; installDate: string; orderNumber: string };
+/** A Verizon Mobile sale carries `mobile`; a fiber sale leaves it out. */
+export type NewSale = { leadIndex: number; packageName: string; wifi: boolean; security: boolean; installDate: string; orderNumber: string; mobile?: MobileSale };
 
 type PhoneProps = {
   tab: string;
@@ -122,7 +124,9 @@ function Segment<T extends string>({ label, options, value, onPick }: { label: s
 
 const firstName = (name: string) => name.split(" ")[0];
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const orderDetail = (order: Order) => `${order.packageName}${order.wifi ? " + Whole Home Wi-Fi" : ""}${order.security ? " + Wi-Fi Security" : ""}`;
+const orderDetail = (order: Order) => order.mobile
+  ? `${order.packageName} · ${order.mobile.plan}${order.mobile.protectLines ? ` + Mobile Protect ×${order.mobile.protectLines}` : ""}`
+  : `${order.packageName}${order.wifi ? " + Whole Home Wi-Fi" : ""}${order.security ? " + Wi-Fi Security" : ""}`;
 
 const orderStatus = (order: Order, today: string) => {
   if (order.status === "Installed") return `Installed ${shortDay(order.installDate)}`;
@@ -276,12 +280,12 @@ export function PhoneApp(props: PhoneProps) {
     if (isOwner) return screen(<>
       {heading("Orders", "All reps")}{weekPicker}
       <section className="ph-hero ph-two"><div><span>Profit</span><strong>{money(profitIn(week))}</strong></div><div><span>Reps to be paid</span><strong>{money(payIn(week))}</strong></div></section>
-      {rows.length ? rows.map((order) => <article className="ph-card ph-order" key={order.id}><div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p></div><Chip text={orderStatus(order, today)} tone={tones[order.status] ?? "grey"} /></div>{order.status !== "Canceled" && <div className="ph-order-foot"><span>{order.rep} earns {money(sellerPayout(order))}</span><strong>{money(orderProfit(order))} profit</strong></div>}</article>) : none}
+      {rows.length ? rows.map((order) => <article className="ph-card ph-order" key={order.id}><div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p>{order.elevated && <p>{elevatedLabel(order.elevated)}</p>}</div><Chip text={orderStatus(order, today)} tone={tones[order.status] ?? "grey"} /></div>{order.status !== "Canceled" && <div className="ph-order-foot"><span>{order.rep} earns {money(sellerPayout(order))}</span><strong>{money(orderProfit(order))} profit</strong></div>}</article>) : none}
     </>);
     return screen(<>
       {heading("Orders", "Your sales and pay")}{weekPicker}
       <section className="ph-hero"><span>Commission to be paid</span><strong>{money(payIn(week))}</strong><span>{plural(rows.filter((order) => live.includes(order)).length, "order")} submitted {week === thisWeek ? "this week" : "that week"}</span></section>
-      {rows.length ? rows.map((order) => <article className="ph-card ph-order" key={order.id}><div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p></div><b>{order.status === "Canceled" ? "$0" : money(sellerPayout(order))}</b></div><div className="ph-steps" aria-hidden="true"><i className="on" /><i className={["Pending Install", "Installed"].includes(order.status) ? "on" : ""} /><i className={order.status === "Installed" ? "on" : ""} /></div><div className="ph-order-foot"><strong>{orderStatus(order, today)}</strong><span>{order.id}</span></div></article>) : none}
+      {rows.length ? rows.map((order) => <article className="ph-card ph-order" key={order.id}><div className="ph-order-top"><div><h3>{order.customer}</h3><p>{orderDetail(order)}</p>{order.elevated && <p>{elevatedLabel(order.elevated)}</p>}</div><b>{order.status === "Canceled" ? "$0" : money(sellerPayout(order))}</b></div><div className="ph-steps" aria-hidden="true"><i className="on" /><i className={["Pending Install", "Installed"].includes(order.status) ? "on" : ""} /><i className={order.status === "Installed" ? "on" : ""} /></div><div className="ph-order-foot"><strong>{orderStatus(order, today)}</strong><span>{order.id}</span></div></article>) : none}
       <div className="ph-bottom"><button type="button" className="ph-button" onClick={() => setOverlay("sale")}><Icon name="plus" size={20} />Submit a sale</button></div>
     </>);
   }
@@ -366,25 +370,39 @@ function BookForm({ name, onBack, onBook }: { name: string; onBack: () => void; 
 function SaleForm({ leads, choices, accountName, isOwner, onClose, onSubmit }: { leads: Lead[]; choices: number[]; accountName: string; isOwner: boolean; onClose: () => void; onSubmit: (sale: NewSale) => string }) {
   const [leadIndex, setLeadIndex] = useState(choices[0] ?? -1);
   const [packageName, setPackageName] = useState("1 Gig");
+  const [product, setProduct] = useState<"fiber" | "mobile">("fiber");
+  const [mobile, setMobile] = useState<MobileSale>({ newLines: 1, byodLines: 0, plan: "Simplicity", protectLines: 0, autopay: true });
   const [wifi, setWifi] = useState(false);
   const [security, setSecurity] = useState(false);
   const [installDate, setInstallDate] = useState("");
   const [orderNumber, setOrderNumber] = useState("");
   const [problem, setProblem] = useState("");
-  const payFor = (name: string) => { const sale = { packageName: name, wifi, rep: accountName }; return isOwner ? stackPayout(sale) : sellerPayout(sale); };
-  const submit = (event: FormEvent) => { event.preventDefault(); setProblem(onSubmit({ leadIndex, packageName, wifi, security, installDate, orderNumber })); };
+  const payFor = (name: string, forMobile = false) => { const sale = { packageName: name, wifi, rep: accountName, mobile: forMobile ? mobile : undefined }; return isOwner ? stackPayout(sale) : sellerPayout(sale); };
+  const lines = mobileLines(mobile);
+  const setCount = (key: "newLines" | "byodLines" | "protectLines", max: number) => (event: { target: { value: string } }) => {
+    const next = { ...mobile, [key]: Math.max(0, Math.min(max, Math.floor(Number(event.target.value) || 0))) };
+    setMobile({ ...next, protectLines: Math.min(next.protectLines, mobileLines(next)) });
+  };
+  const submit = (event: FormEvent) => { event.preventDefault(); setProblem(onSubmit({ leadIndex, packageName, wifi, security, installDate, orderNumber, mobile: product === "mobile" ? mobile : undefined })); };
   const header = <header className="ph-form-head"><button type="button" className="ph-round" aria-label="Back" onClick={onClose}><Icon name="left" size={22} /></button><h1>Submit a sale</h1></header>;
   if (!choices.length) return <div className="ph"><main className="ph-main">{header}<p className="ph-none">You need a lead before you can submit a sale. Your owner will assign some to you.</p></main></div>;
   return <form className="ph" onSubmit={submit}>
     <main className="ph-main">
       {header}
       <label className="ph-field">Customer<select value={leadIndex} onChange={(event) => setLeadIndex(Number(event.target.value))}>{choices.map((index) => <option key={index} value={index}>{leads[index].name}</option>)}</select></label>
-      <fieldset className="ph-plans"><legend>Fiber speed</legend>{Object.keys(repPayGrid).map((name) => <button type="button" key={name} aria-pressed={name === packageName} onClick={() => setPackageName(name)}><strong>{name}</strong>You earn {money(payFor(name))}</button>)}</fieldset>
-      <div className="ph-card ph-addons"><label>Whole Home Wi-Fi<input type="checkbox" checked={wifi} onChange={(event) => setWifi(event.target.checked)} /></label><label>Wi-Fi Security<input type="checkbox" checked={security} onChange={(event) => setSecurity(event.target.checked)} /></label></div>
+      <fieldset className="ph-plans ph-products"><legend>Product</legend><button type="button" aria-pressed={product === "fiber"} onClick={() => setProduct("fiber")}><strong>Frontier Fiber</strong>Internet</button><button type="button" aria-pressed={product === "mobile"} onClick={() => setProduct("mobile")}><strong>Verizon Mobile</strong>Phone lines</button></fieldset>
+      {product === "fiber" ? <>
+        <fieldset className="ph-plans"><legend>Fiber speed</legend>{Object.keys(repPayGrid).map((name) => <button type="button" key={name} aria-pressed={name === packageName} onClick={() => setPackageName(name)}><strong>{name}</strong>You earn {money(payFor(name))}</button>)}</fieldset>
+        <div className="ph-card ph-addons"><label>Whole Home Wi-Fi<input type="checkbox" checked={wifi} onChange={(event) => setWifi(event.target.checked)} /></label><label>Wi-Fi Security<input type="checkbox" checked={security} onChange={(event) => setSecurity(event.target.checked)} /></label></div>
+      </> : <>
+        <div className="ph-pair"><label className="ph-field">New lines<input type="number" inputMode="numeric" min={0} max={10} value={mobile.newLines} onChange={setCount("newLines", 10)} /></label><label className="ph-field">Own phone (BYOD)<input type="number" inputMode="numeric" min={0} max={10} value={mobile.byodLines} onChange={setCount("byodLines", 10)} /></label></div>
+        <div className="ph-pair"><label className="ph-field">Plan<select value={mobile.plan} onChange={(event) => setMobile({ ...mobile, plan: event.target.value as MobileSale["plan"] })}>{mobilePlans.map((plan) => <option key={plan}>{plan}</option>)}</select></label><label className="ph-field">Mobile Protect lines<input type="number" inputMode="numeric" min={0} max={lines} value={mobile.protectLines} onChange={setCount("protectLines", lines)} /></label></div>
+        <div className="ph-card ph-addons"><label>Autopay<input type="checkbox" checked={mobile.autopay} onChange={(event) => setMobile({ ...mobile, autopay: event.target.checked })} /></label></div>
+      </>}
       <div className="ph-pair"><label className="ph-field">Install date<input type="date" required value={installDate} onChange={(event) => setInstallDate(event.target.value)} /></label><label className="ph-field">Order number<input type="text" autoCapitalize="characters" autoComplete="off" placeholder="Optional" value={orderNumber} onChange={(event) => { setOrderNumber(event.target.value); setProblem(""); }} /></label></div>
       <p className="ph-problem" role="alert">{problem}</p>
     </main>
-    <footer className="ph-pay"><div><span>Your pay</span><strong aria-live="polite">{money(payFor(packageName))}</strong></div><button type="submit" className="ph-button">Submit order</button></footer>
+    <footer className="ph-pay"><div><span>Your pay</span><strong aria-live="polite">{money(product === "mobile" ? payFor("", true) : payFor(packageName))}</strong></div><button type="submit" className="ph-button">Submit order</button></footer>
   </form>;
 }
 
