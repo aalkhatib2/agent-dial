@@ -46,7 +46,7 @@ export const elevatedMessage: Record<Exclude<ElevatedState, "sending">, string> 
 
 /** Short label shown on each order: where it stands with ELEVATED. */
 export const elevatedLabel = (state?: ElevatedState) =>
-  state === "sent" ? "In ELEVATED review" : state === "sending" ? "Sending to ELEVATED" : state === "failed" ? "Not in ELEVATED" : state === "not connected" ? "This browser only" : "";
+  state === "sent" ? "In ELEVATED review" : state === "sending" ? "Sending to ELEVATED" : state === "failed" ? "Not in ELEVATED" : state === "not connected" ? "ELEVATED not connected" : "";
 
 export async function sendToElevated(order: ElevatedOrder): Promise<{ state: Exclude<ElevatedState, "sending">; problems?: string[] }> {
   try {

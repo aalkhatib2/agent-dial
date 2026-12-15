@@ -1,6 +1,7 @@
 // Browser side of the private database: sign-in, accounts and leads.
 // Everything goes through the /api functions, which check the signed-in account.
 import type { Lead } from "./lead-import";
+import type { Order } from "./rules";
 
 export type Account = { id: number; username: string; displayName: string; role: string };
 export type ServerLead = { id: number; name: string; place: string; phone: string; address: string; pack: string; score: number; area: string; status: string; assignedTo: number | null };
@@ -60,3 +61,20 @@ export async function uploadLeads(leads: Lead[], onProgress?: (done: number) => 
 }
 
 export const toLead = (lead: ServerLead): Lead => ({ name: lead.name, place: lead.place, phone: lead.phone, address: lead.address, pack: lead.pack, score: lead.score, status: lead.status, time: "", area: lead.area });
+
+export type Activity = {
+  outcomes: { leadId: number; value: string; at: number }[];
+  called: { leadId: number; at: number }[];
+  dials: Record<string, number>;
+  appointments: { leadId: number; date: string; time: string }[];
+  orders: (Omit<Order, "leadIndex"> & { leadId: number | null })[];
+  teams: { id: string; name: string; reps: string[] }[] | null;
+};
+
+/** Calls, outcomes, appointments, orders and teams saved in the database. Dial counts start at local midnight. */
+export const loadActivity = () => {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  return call<Activity>(`/api/activity?since=${midnight.getTime()}`);
+};
+export const saveActivity = (kind: "outcomes" | "called" | "dials" | "appointments" | "orders" | "teams", items: unknown[]) => call<{ saved: number }>("/api/activity", "POST", { kind, items });
