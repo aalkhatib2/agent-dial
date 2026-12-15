@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Workspace } from "./workspace";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AGENT Dial | Operations Workspace",
-  description: "A demo sales-operations dashboard for AGENT Dial.",
+  title: { default: "AGENT Dial | Operations Workspace", template: "%s · AGENT Dial" },
+  description: "The sales-operations workspace for AGENT Dial.",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
@@ -33,7 +34,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {children}
+        <Workspace>{children}</Workspace>
       </body>
     </html>
   );
