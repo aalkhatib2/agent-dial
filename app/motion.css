@@ -1,0 +1,55 @@
+/* Loading and page motion. Pages drop in with a short fade that sharpens from a
+   blur; live data loads behind a blur instead of popping in. */
+@keyframes drop-in { from { opacity: 0; transform: translateY(-8px); filter: blur(6px); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(4px); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes breathe { 50% { opacity: .55; transform: scale(.96); } }
+
+/* Every page, on computer and phone. "backwards" leaves no filter or transform
+   behind once it finishes, so fixed-position popups still cover the screen. */
+.app-shell > .workspace-main,
+.ph-main,
+.ph-plain-body { animation: drop-in .34s cubic-bezier(.2, .75, .25, 1) backwards; }
+.sidebar { animation: fade-in .3s ease backwards; }
+
+/* Sign-in: the panel fades up piece by piece. */
+.login-page { animation: fade-in .35s ease backwards; }
+.login-panel > * { animation: rise-in .45s cubic-bezier(.2, .75, .25, 1) backwards; }
+.login-panel > :nth-child(2) { animation-delay: .06s; }
+.login-panel > :nth-child(3) { animation-delay: .12s; }
+.login-panel > :nth-child(4) { animation-delay: .18s; }
+.login-art .art-copy { animation: rise-in .6s .15s cubic-bezier(.2, .75, .25, 1) backwards; }
+
+/* The brief check for an existing sign-in. */
+.app-splash { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 12px; background: #0b1423; color: #fff; font-size: 26px; font-weight: 800; letter-spacing: -.02em; animation: fade-in .4s ease backwards; }
+.app-splash .brand-mark { width: 56px; height: 40px; }
+.app-splash > * { animation: breathe 1.6s ease-in-out infinite; }
+
+/* Live data still loading: blurred and dimmed, then it sharpens into place. */
+.workspace-main > *, .ph-main > * { transition: filter .45s ease, opacity .45s ease; }
+:root[data-loading] .workspace-main > :not(header),
+:root[data-loading] .ph-main > :not(.ph-head, .ph-brand, .ph-title) { filter: blur(6px); opacity: .45; pointer-events: none; user-select: none; }
+
+/* Placeholder blocks for a page whose code is still downloading. */
+.skeleton { min-height: 96px; border-radius: 14px; background: linear-gradient(100deg, #e9edf3 30%, #f6f8fb 50%, #e9edf3 70%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.skeleton-title { width: min(340px, 70%); min-height: 44px; margin-bottom: 28px; }
+.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 18px; }
+.skeleton-panel { min-height: 320px; }
+.skeleton-hero { min-height: 170px; }
+.skeleton-row { min-height: 64px; }
+.page-loading { animation: fade-in .25s .1s ease backwards; }
+
+/* Popups: the page behind blurs, the form rises in. */
+.sale-modal-backdrop, .appointment-modal { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade-in .2s ease backwards; }
+.sale-modal, .appointment-modal form { animation: rise-in .3s cubic-bezier(.2, .75, .25, 1) backwards; }
+.ph-drawer::backdrop { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.ph-drawer[open] { animation: fade-in .2s ease backwards; }
+.toast, .ph-toast span { animation: rise-in .28s cubic-bezier(.2, .75, .25, 1) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell > .workspace-main, .ph-main, .ph-plain-body, .sidebar, .login-page, .login-panel > *, .login-art .art-copy,
+  .app-splash, .app-splash > *, .page-loading, .sale-modal-backdrop, .appointment-modal, .sale-modal, .appointment-modal form,
+  .ph-drawer[open], .toast, .ph-toast span, .skeleton { animation: none; }
+  .workspace-main > *, .ph-main > * { transition: none; }
+}
