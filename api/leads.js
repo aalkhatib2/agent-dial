@@ -1,8 +1,11 @@
 // GET: owners get every lead; everyone else gets only the leads assigned to them.
 // POST: owner imports leads (up to 2,000 per request; re-importing a lead updates it).
+//   With ELEVATED connected, the homes are claimed in its shared list first, and
+//   any a field agent has or either team has sold are left out (server/elevated.js).
 // PATCH: owner assigns leads to an account, or unassigns them.
 import { isConfigured, query } from "../server/db.js";
 import { currentUser, json, readJson, sameOrigin } from "../server/auth.js";
+import { claimHomes, elevatedConfigured } from "../server/elevated.js";
 
 const MAX_IMPORT = 2000;
 const text = (value, max = 300) => String(value ?? "").trim().slice(0, max);
@@ -27,9 +30,24 @@ const handler = {
     const body = await readJson(request);
 
     if (request.method === "POST") {
-      const incoming = Array.isArray(body.leads) ? body.leads : [];
+      let incoming = Array.isArray(body.leads) ? body.leads : [];
       if (!incoming.length) return json({ error: "No leads in that file." }, 400);
       if (incoming.length > MAX_IMPORT) return json({ error: `Send at most ${MAX_IMPORT} leads at a time.` }, 413);
+      // The field team's homes never come in. If ELEVATED can't be asked, nothing does.
+      const skipped = { field: 0, sold: 0 };
+      if (elevatedConfigured()) {
+        let check;
+        try {
+          check = await claimHomes(incoming.map((lead) => text(lead?.address)));
+        } catch (error) {
+          console.error("[leads] ELEVATED home check failed:", error);
+          return json({ error: "Couldn’t check these homes with ELEVATED, so nothing was imported. Try again." }, 502);
+        }
+        incoming = incoming.filter((_, i) => check.keep[i]);
+        skipped.field = check.field;
+        skipped.sold = check.sold;
+        if (!incoming.length) return json({ added: 0, updated: 0, skipped });
+      }
       const cols = { key: [], name: [], place: [], phone: [], address: [], pack: [], score: [], area: [], raw: [] };
       for (const lead of incoming) {
         const key = text(lead.key) || `${text(lead.name)}|${text(lead.address)}`.toLowerCase();
@@ -48,7 +66,7 @@ const handler = {
         [cols.key, cols.name, cols.place, cols.phone, cols.address, cols.pack, cols.score, cols.area, cols.raw],
       );
       const added = rows.filter((row) => row.inserted).length;
-      return json({ added, updated: rows.length - added });
+      return json({ added, updated: rows.length - added, skipped });
     }
 
     if (request.method === "PATCH") {

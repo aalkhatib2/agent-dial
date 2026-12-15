@@ -42,18 +42,21 @@ export const removeAccount = (id: number) => call("/api/users", "DELETE", { id }
 export const listLeads = () => call<{ leads: ServerLead[] }>("/api/leads").then((data) => data.leads);
 export const assignLeadsLive = (userId: number, count: number, area: string) => call<{ assigned: number }>("/api/leads", "PATCH", { userId, count, area });
 
-/** Sends leads to the database in batches. Returns how many were new and how many updated. */
+/** Sends leads to the database in batches. Returns how many were new, updated, and left out as the field team's or already sold. */
 export async function uploadLeads(leads: Lead[], onProgress?: (done: number) => void) {
   let added = 0;
   let updated = 0;
+  const skipped = { field: 0, sold: 0 };
   for (let start = 0; start < leads.length; start += 1000) {
     const batch = leads.slice(start, start + 1000);
-    const result = await call<{ added: number; updated: number }>("/api/leads", "POST", { leads: batch });
+    const result = await call<{ added: number; updated: number; skipped?: { field: number; sold: number } }>("/api/leads", "POST", { leads: batch });
     added += result.added;
     updated += result.updated;
+    skipped.field += result.skipped?.field ?? 0;
+    skipped.sold += result.skipped?.sold ?? 0;
     onProgress?.(start + batch.length);
   }
-  return { added, updated };
+  return { added, updated, skipped };
 }
 
 export const toLead = (lead: ServerLead): Lead => ({ name: lead.name, place: lead.place, phone: lead.phone, address: lead.address, pack: lead.pack, score: lead.score, status: lead.status, time: "", area: lead.area });
