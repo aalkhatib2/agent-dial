@@ -5,6 +5,15 @@ export const DAILY_DIAL_TARGET = 120;
 
 export const orderStatuses = ["Pending Install", "Installed", "Missed Installation", "Canceled"] as const;
 
+// A Verizon Mobile sale: how many lines of each kind, the plan, and the extras.
+export const mobilePlans = ["Welcome", "Simplicity", "Plus", "Ultimate"] as const;
+export type MobileSale = { newLines: number; byodLines: number; plan: (typeof mobilePlans)[number]; protectLines: number; autopay: boolean };
+export const mobileLines = (mobile: MobileSale) => mobile.newLines + mobile.byodLines;
+export const mobilePackage = (mobile: MobileSale) => `Verizon Mobile (${mobileLines(mobile)} line${mobileLines(mobile) === 1 ? "" : "s"})`;
+
+/** Where the order stands with ELEVATED, which keeps the one sales record for both teams. */
+export type ElevatedState = "sending" | "sent" | "not connected" | "failed";
+
 export type Order = {
   leadIndex: number;
   customer: string;
@@ -20,20 +29,32 @@ export type Order = {
   installDate: string;
   submittedAt: number;
   statusChangedAt?: number;
+  /** Set on Verizon Mobile sales; fiber sales leave it out. */
+  mobile?: MobileSale;
+  /** Sent with the order so ELEVATED can tell a resend from a new sale. */
+  submissionId?: string;
+  elevated?: ElevatedState;
 };
 
-type Sale = Pick<Order, "packageName" | "wifi" | "rep"> & Partial<Pick<Order, "status">>;
+type Sale = Pick<Order, "packageName" | "wifi" | "rep"> & Partial<Pick<Order, "status" | "mobile">>;
 const unpaid = (sale: Sale) => sale.status === "Missed Installation" || sale.status === "Canceled";
 
 // What the seller is paid. Whole Home Wi-Fi never adds to a rep's or leader's pay.
 export const repPayGrid: Record<string, number> = { "1 Gig": 150, "2 Gig": 200, "5 Gig": 250, "7 Gig": 300 };
 const teamLeaderDealPay = 300;
 export const teamLeaders = ["Marcus Lee", "Jordan Blake", "Casey Rivers"];
-export const sellerPayout = (order: Sale) => unpaid(order) ? 0 : teamLeaders.includes(order.rep) ? teamLeaderDealPay : repPayGrid[order.packageName] ?? 0;
+// Verizon Mobile is paid per line at ELEVATED's rates, the same for field and
+// virtual reps: $125 a new line, $50 a bring-your-own-device line. The office
+// gets $270 a line, a plan kicker per line, and $30 per Mobile Protect line.
+export const mobileRepPay = { new: 125, byod: 50 };
+const mobileStack = { line: 270, protect: 30, plan: { Welcome: 10, Simplicity: 10, Plus: 45, Ultimate: 45 } };
+const mobileSellerPay = (m: MobileSale) => m.newLines * mobileRepPay.new + m.byodLines * mobileRepPay.byod;
+const mobileStackPay = (m: MobileSale) => mobileLines(m) * (mobileStack.line + mobileStack.plan[m.plan]) + m.protectLines * mobileStack.protect;
+export const sellerPayout = (order: Sale) => unpaid(order) ? 0 : order.mobile ? mobileSellerPay(order.mobile) : teamLeaders.includes(order.rep) ? teamLeaderDealPay : repPayGrid[order.packageName] ?? 0;
 // The full stack AGENT receives. Whole Home Wi-Fi is owner-only, so it is added here.
 const stackGrid: Record<string, number> = { "1 Gig": 500, "2 Gig": 525, "5 Gig": 550, "7 Gig": 575 };
 export const ownerWifiPay = 45;
-export const stackPayout = (order: Sale) => unpaid(order) ? 0 : (stackGrid[order.packageName] ?? 0) + (order.wifi ? ownerWifiPay : 0);
+export const stackPayout = (order: Sale) => unpaid(order) ? 0 : order.mobile ? mobileStackPay(order.mobile) : (stackGrid[order.packageName] ?? 0) + (order.wifi ? ownerWifiPay : 0);
 export const orderProfit = (order: Sale) => stackPayout(order) - sellerPayout(order);
 export const formatMoney = (amount: number) => `$${amount.toLocaleString("en-US")}`;
 

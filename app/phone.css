@@ -246,3 +246,4 @@ body:has(.ph-drawer[open]) { overflow: hidden; }
 .ph-drawer .ph-menu button + button { border: none; }
 .ph-plain-head .ph-avatar { margin-left: auto; order: 2; }
 .ph-call-head .ph-avatar { background: #1e2d49; }
+.ph-products strong { font-size: 17px; line-height: 22px; }
