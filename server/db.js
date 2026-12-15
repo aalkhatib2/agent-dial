@@ -51,6 +51,35 @@ create table if not exists leads (
 );
 create index if not exists leads_assigned_to on leads(assigned_to);
 create index if not exists leads_area on leads(area);
+alter table leads add column if not exists status_at timestamptz;
+alter table leads add column if not exists called_at timestamptz;
+alter table leads add column if not exists called_by int references app_users(id) on delete set null;
+create table if not exists dials (
+  id serial primary key,
+  user_id int not null references app_users(id) on delete cascade,
+  at timestamptz not null default now()
+);
+create index if not exists dials_user_at on dials(user_id, at);
+create table if not exists appointments (
+  id serial primary key,
+  lead_id int not null references leads(id) on delete cascade,
+  user_id int not null references app_users(id) on delete cascade,
+  day text not null,
+  time text not null,
+  created_at timestamptz not null default now(),
+  unique (lead_id, user_id, day, time)
+);
+create table if not exists orders (
+  id text primary key,
+  lead_id int references leads(id) on delete set null,
+  rep_id int references app_users(id) on delete set null,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create table if not exists settings (
+  key text primary key,
+  value jsonb not null
+);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no manual setup. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import "./tabs.css";
 import "./calendar.css";
 import "./performance.css";
@@ -25,8 +25,10 @@ import type { MobileSale, Order } from "./rules";
 import { leadsFromCsv, loadSavedLeads, saveLeads } from "./lead-import";
 import type { Lead } from "./lead-import";
 import { AccountsPanel } from "./accounts";
-import { assignLeadsLive, createOwner, getSession, listAccounts, listLeads, signIn as signInLive, signOutLive, toLead, uploadLeads } from "./live-api";
+import { assignLeadsLive, createOwner, getSession, listAccounts, listLeads, loadActivity, signIn as signInLive, signOutLive, toLead, uploadLeads } from "./live-api";
 import type { Account } from "./live-api";
+import { pushChanges } from "./live-sync";
+import type { Synced } from "./live-sync";
 
 const demoLeads: Lead[] = [
   { area: "Demo", name: "Avery Collins", place: "Atlanta, GA", phone: "(404) 555-0182", address: "1843 Juniper Street, Atlanta, GA 30303", pack: "Meta Hot Leads", score: 96, status: "Ready", time: "2m ago" },
@@ -370,14 +372,37 @@ export default function Home() {
   const signOut = () => {
     if (live) {
       void signOutLive();
-      setMe(null); setAccounts([]); setImportedLeads(null); setLeadAssignments({});
+      synced.current = null;
+      setMe(null); setAccounts([]); setImportedLeads(null); setLeadAssignments({}); setLeadIds([]);
+      setSubmittedOrders([]); setAppointments([]); setCallsMade({});
       setCalledLeadIndexes([]); setLeadOutcomes({}); setLeadIndex(0);
     }
     setIsAuthenticated(false); setUsername(""); setPassword(""); setLoginError(""); setNotice(""); setTab("Dashboard");
   };
   // Loads the leads this account may see, and the team's accounts, from the private database.
   const loadLive = async (user: Account) => {
-    const [serverLeads, team] = await Promise.all([listLeads(), listAccounts()]);
+    const [serverLeads, team, activity] = await Promise.all([listLeads(), listAccounts(), loadActivity()]);
+    const indexOf = new Map(serverLeads.map((lead, index) => [lead.id, index]));
+    const outcomesNow = Object.fromEntries(activity.outcomes.flatMap((item) => indexOf.has(item.leadId) ? [[indexOf.get(item.leadId)!, { value: item.value, at: item.at }]] : [])) as Record<number, { value: string; at: number }>;
+    const calledNow = [...activity.called].sort((a, b) => b.at - a.at).flatMap((item) => indexOf.has(item.leadId) ? [indexOf.get(item.leadId)!] : []);
+    const appointmentsNow = activity.appointments.flatMap((item) => indexOf.has(item.leadId) ? [{ leadIndex: indexOf.get(item.leadId)!, date: item.date, time: item.time }] : []);
+    const ordersNow: Order[] = activity.orders.map(({ leadId, ...order }) => ({ ...order, leadIndex: leadId !== null && indexOf.has(leadId) ? indexOf.get(leadId)! : -1 }));
+    const teamsNow = activity.teams ?? managedTeams;
+    synced.current = {
+      outcomes: Object.fromEntries(Object.entries(outcomesNow).map(([index, item]) => [index, `${item.value}|${item.at}`])),
+      called: new Set(calledNow),
+      dials: activity.dials[user.displayName] ?? 0,
+      appointments: new Set(appointmentsNow.map((item) => `${item.leadIndex}|${item.date}|${item.time}`)),
+      orders: Object.fromEntries(ordersNow.map((order) => [order.id, JSON.stringify(order)])),
+      teams: JSON.stringify(teamsNow),
+    };
+    setLeadIds(serverLeads.map((lead) => lead.id));
+    setLeadOutcomes(outcomesNow);
+    setCalledLeadIndexes(calledNow);
+    setCallsMade(activity.dials);
+    setAppointments(appointmentsNow);
+    setSubmittedOrders(ordersNow);
+    setManagedTeams(teamsNow);
     const reps = team.filter((account) => account.role !== "Owner");
     const indexesFor = (id: number) => serverLeads.flatMap((lead, index) => lead.assignedTo === id ? [index] : []);
     setAccounts(team);
@@ -385,10 +410,15 @@ export default function Home() {
     setLeadAssignments(user.role === "Owner" ? Object.fromEntries(reps.map((rep) => [rep.displayName, indexesFor(rep.id)])) : { [user.displayName]: serverLeads.map((_, index) => index) });
     setLeadAssignmentRep((current) => reps.some((rep) => rep.displayName === current) ? current : reps[0]?.displayName ?? "");
   };
+  // What the database already has, so only changes are sent. Null until the first load (and in demo mode).
+  const synced = useRef<Synced | null>(null);
+  const [leadIds, setLeadIds] = useState<number[]>([]);
   const enterLive = (user: Account) => {
     saveLeads(null); // real leads are never kept in the browser's storage
     setMe(user); setAssignedRole(user.role); setAccountName(user.displayName);
+    synced.current = null;
     setImportedLeads([]); setLeadAssignments({}); setCalledLeadIndexes([]); setLeadOutcomes({}); setLeadIndex(0); setAssignArea("All areas");
+    setSubmittedOrders([]); setAppointments([]); setCallsMade({});
     setIsAuthenticated(true);
     loadLive(user).catch((error) => show(error instanceof Error ? error.message : "Couldn’t load leads."));
   };
@@ -403,6 +433,20 @@ export default function Home() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Sends every new call, outcome, appointment, order and team change to the database.
+  useEffect(() => {
+    if (!live || !synced.current) return;
+    pushChanges(synced.current, { leadIds, leadOutcomes, calledLeadIndexes, callsMade, appointments, submittedOrders, managedTeams, accountName, assignedRole },
+      (error) => show(error instanceof Error ? `Not saved: ${error.message}` : "Not saved. Check your connection."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, leadIds, leadOutcomes, calledLeadIndexes, callsMade, appointments, submittedOrders, managedTeams]);
+  // Picks up other people's work (new orders, reps' calls) every minute while the page is open.
+  useEffect(() => {
+    if (!live || !me) return;
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") loadLive(me).catch(() => undefined); }, 60_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, me]);
   const openSaleSubmission = () => {
     rememberCall();
     setSaleLeadIndex(leadIndex);
