@@ -452,9 +452,10 @@ export default function Home() {
     if (live && me) {
       show(`Uploading ${imported.length.toLocaleString()} leads…`);
       try {
-        const { added, updated } = await uploadLeads(imported);
+        const { added, updated, skipped } = await uploadLeads(imported);
         await loadLive(me);
-        show(`${added.toLocaleString()} new leads added${updated ? `, ${updated.toLocaleString()} updated` : ""}`);
+        const left = [skipped.field && `${skipped.field.toLocaleString()} the field team has`, skipped.sold && `${skipped.sold.toLocaleString()} already sold`].filter(Boolean);
+        show(`${added.toLocaleString()} new leads added${updated ? `, ${updated.toLocaleString()} updated` : ""}${left.length ? `. Left out: ${left.join(", ")}` : ""}`);
       } catch (error) {
         show(error instanceof Error ? error.message : "Upload failed.");
       }
