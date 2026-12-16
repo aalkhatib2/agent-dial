@@ -3,7 +3,7 @@
   --ph-ink: #15171c; --ph-muted: #59616d; --ph-line: #e1e5eb; --ph-edge: #8a94a3; --ph-blue: #1267ff; --ph-soft: #eaf1ff;
   --ph-navy: #111c31; --ph-navy-2: #1e2d49; --ph-navy-3: #33435f; --ph-pale: #b4c3dc; --ph-bar: #b9c4d4; --ph-fill: #e4e8ee;
   min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #f4f6f9; color: var(--ph-ink);
-  font-family: var(--font-geist-sans), Arial, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%;
+  font-family: var(--font-sans), Arial, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%;
 }
 .ph button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .ph button:active { opacity: .85; }
@@ -137,7 +137,7 @@
 
 /* Forms. Fields stay at 16px or larger so iPhones don't zoom in on tap. */
 .ph-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
-.ph-field :is(input, select) { appearance: none; width: 100%; min-width: 0; height: 54px; border: 1px solid var(--ph-edge); border-radius: 12px; padding: 0 12px; background: #fff; color: var(--ph-ink); font: 500 16px/1.2 var(--font-geist-sans), Arial, sans-serif; text-align: left; }
+.ph-field :is(input, select) { appearance: none; width: 100%; min-width: 0; height: 54px; border: 1px solid var(--ph-edge); border-radius: 12px; padding: 0 12px; background: #fff; color: var(--ph-ink); font: 500 16px/1.2 var(--font-sans), Arial, sans-serif; text-align: left; }
 .ph-field select { padding-right: 40px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2315171c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center no-repeat; }
 .ph-field input::placeholder { color: #6b7482; opacity: 1; }
 .ph-plans { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -277,7 +277,7 @@ body:has(.ph-drawer[open]) { overflow: hidden; }
 .ph .ph-small { font-size: 14px; line-height: 19px; color: var(--ph-muted); }
 .ph-search { position: relative; display: block; }
 .ph-search svg { position: absolute; left: 14px; top: 16px; color: var(--ph-muted); }
-.ph-search input { appearance: none; box-sizing: border-box; width: 100%; height: 54px; border: 1px solid var(--ph-edge); border-radius: 12px; padding: 0 12px 0 46px; background: #fff; color: var(--ph-ink); font: 500 16px/1.2 var(--font-geist-sans), Arial, sans-serif; }
+.ph-search input { appearance: none; box-sizing: border-box; width: 100%; height: 54px; border: 1px solid var(--ph-edge); border-radius: 12px; padding: 0 12px 0 46px; background: #fff; color: var(--ph-ink); font: 500 16px/1.2 var(--font-sans), Arial, sans-serif; }
 .ph-search input::placeholder { color: #6b7482; opacity: 1; }
 .ph-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ph-filters { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 2px; scrollbar-width: none; }
