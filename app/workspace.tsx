@@ -37,6 +37,10 @@ import { demoActivity, demoLeads, noLead } from "./workspace-data";
 // The phone design downloads only on phones.
 const PhoneApp = lazy(() => import("./phone").then((module) => ({ default: module.PhoneApp })));
 
+// The demo's sample teams and lead assignments.
+const demoTeams = [{ id: "alpha", name: "Team Alpha", reps: ["Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen"] }, { id: "elite", name: "Team Elite", reps: ["Jordan Blake", "Cameron Ross", "Taylor James", "Morgan Hill"] }, { id: "apex", name: "Team Apex", reps: ["Casey Rivers", "Sam Carter", "Jamie Grant", "Drew Adams"] }];
+const demoAssignments: Record<string, number[]> = { Roniel: [3, 1, 2, 4], "Marcus Lee": [5, 6], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] };
+
 // The roles the one demo login (demo / demo) can be seen as, in switching order.
 const demoRoles: [role: string, name: string][] = [["Owner", "Agent"], ["Sales Rep", "Roniel"], ["Sales Team Leader", "Marcus Lee"]];
 
@@ -86,15 +90,20 @@ function useWorkspaceState() {
   const [leadOutcomes, setLeadOutcomes] = useState<Record<number, { value: string; at: number }>>({});
   const [callsMade, setCallsMade] = useState<Record<string, number>>({});
   const [calendarMode, setCalendarMode] = useState<"appointments" | "installs">("appointments");
-  const [leadAssignments, setLeadAssignments] = useState<Record<string, number[]>>(() => importedLeads ? { Roniel: [], "Marcus Lee": [], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] } : { Roniel: [3, 1, 2, 4], "Marcus Lee": [5, 6], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] });
+  const [leadAssignments, setLeadAssignments] = useState<Record<string, number[]>>(() => importedLeads ? { Roniel: [], "Marcus Lee": [], "Nia Hart": [], "Alex Morgan": [], "Reese Nguyen": [] } : demoAssignments);
   const [leadAssignmentRep, setLeadAssignmentRep] = useState("Roniel");
   const [leadAssignmentCount, setLeadAssignmentCount] = useState(1);
   const [managedTeams, setManagedTeams] = useState<{ id: string; name: string; reps: string[] }[]>(() => {
-    const defaults = [{ id: "alpha", name: "Team Alpha", reps: ["Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen"] }, { id: "elite", name: "Team Elite", reps: ["Jordan Blake", "Cameron Ross", "Taylor James", "Morgan Hill"] }, { id: "apex", name: "Team Apex", reps: ["Casey Rivers", "Sam Carter", "Jamie Grant", "Drew Adams"] }];
+    const defaults = demoTeams;
     if (typeof window === "undefined") return defaults;
     try { const saved = window.localStorage.getItem("agent-dial-teams"); return saved ? JSON.parse(saved) : defaults; } catch { return defaults; }
   });
-  useEffect(() => { window.localStorage.setItem("agent-dial-teams", JSON.stringify(managedTeams)); }, [managedTeams]);
+  // True when this site has the real database, so the demo there must stay apart from it.
+  const liveSite = useRef(false);
+  useEffect(() => {
+    if (authMode === "demo" && liveSite.current) return; // the demo's sample teams never replace the saved ones
+    window.localStorage.setItem("agent-dial-teams", JSON.stringify(managedTeams));
+  }, [managedTeams, authMode]);
   const [teamAssignmentRep, setTeamAssignmentRep] = useState("Roniel");
   const [teamAssignmentTarget, setTeamAssignmentTarget] = useState("alpha");
   const updateStatus = (id: string, status: Order["status"], date?: string) => {
@@ -144,13 +153,16 @@ function useWorkspaceState() {
     setTab("Orders");
     show(`Order ${id} submitted for ${customer.name}`);
     // Every sale also goes to ELEVATED, the one sales record for both teams.
-    void sendToElevated(elevatedOrder(sale, customer, accountName, submissionId)).then(({ state, problems }) => {
+    // Demo sales stay in the demo; they are never sent to ELEVATED.
+    const sending = authMode === "demo" ? Promise.resolve({ state: "not connected" as const, problems: undefined as string[] | undefined }) : sendToElevated(elevatedOrder(sale, customer, accountName, submissionId));
+    void sending.then(({ state, problems }) => {
       setSubmittedOrders((orders) => orders.map((order) => order.submissionId === submissionId ? { ...order, elevated: state } : order));
       show(`Order ${id} ${elevatedMessage[state]}${problems?.length ? `: ${problems[0]}` : ""}`);
     });
     return "";
   };
   const signOut = () => {
+    if (authMode === "demo" && liveSite.current) { window.location.replace("/"); return; }
     if (live) {
       void signOutLive();
       synced.current = null;
@@ -212,10 +224,18 @@ function useWorkspaceState() {
     setIsAuthenticated(true);
   };
   // Signing in to the demo starts it as the admin, with a sample day of activity.
+  // On the live site it runs only in this browser: nothing is loaded from or saved to the database.
   const startDemo = () => {
     const demo = demoActivity();
+    if (liveSite.current) {
+      setAuthMode("demo");
+      synced.current = null;
+      setMe(null); setAccounts([]); setLeadIds([]);
+      setImportedLeads(null); setLeadAssignments(demoAssignments); setManagedTeams(demoTeams); setLeadIndex(0);
+    }
+    const leadCount = liveSite.current ? demoLeads.length : leads.length;
     setSubmittedOrders(demo.orders); setCallsMade(demo.callsMade); setLeadOutcomes(demo.leadOutcomes);
-    setCalledLeadIndexes(demo.called); setAppointments(demo.appointments.filter((item) => item.leadIndex < leads.length));
+    setCalledLeadIndexes(demo.called); setAppointments(demo.appointments.filter((item) => item.leadIndex < leadCount));
     enterDemo(...demoRoles[0]);
   };
   // The demo account can be seen as each role in turn. There's no visible control:
@@ -233,6 +253,7 @@ function useWorkspaceState() {
     getSession().then((session) => {
       if (cancelled) return;
       if (!session.configured) { setAuthMode("demo"); return; }
+      liveSite.current = true;
       setAuthMode(session.needsSetup ? "setup" : "live");
       if (session.user) enterLive(session.user);
     }).catch((error) => { if (!cancelled) { setAuthMode("live"); setSessionError(error.message); } });
@@ -415,13 +436,13 @@ function SignIn({ authMode, sessionError, enterLive, startDemo }: {
   const signIn = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (authMode === "checking" || signingIn) return;
+    if (username.trim().toLowerCase() === "demo" && password === "demo") return startDemo();
     if (authMode === "live") {
       setSigningIn(true);
       signInLive(username, password).then(({ user }) => { setPassword(""); enterLive(user); })
         .catch((error) => { setLoginError(error instanceof Error ? error.message : "Sign-in failed."); setSigningIn(false); });
       return;
     }
-    if (username.trim().toLowerCase() === "demo" && password === "demo") return startDemo();
     setLoginError("Those details don’t match an account.");
   };
   const setUpOwner = (event: React.FormEvent<HTMLFormElement>) => {
