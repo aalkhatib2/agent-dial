@@ -34,6 +34,10 @@ The demo signs in as the admin. To see it as the next role (admin → sales rep 
 leader), click your avatar at the bottom of the sidebar, or your name in the phone menu.
 There's no visible button for this, and the sign-in page doesn't list the demo login.
 
+The demo login also works on the live site. There it runs only in your browser with
+sample leads, teams and orders: nothing is read from or saved to the database, demo
+sales aren't sent to ELEVATED, and signing out reloads the page to the real sign-in.
+
 ## Features built in this session
 
 - Role-aware login and navigation.
