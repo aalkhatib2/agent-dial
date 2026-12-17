@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useWorkspace } from "../workspace";
+import { useMotionPage } from "../motion";
 import { AccountsPanel } from "../accounts";
 import { RepSearchPicker } from "../rep-search";
 import { allReps } from "../workspace-data";
@@ -38,7 +39,8 @@ export default function OperationsView() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const orders = submittedOrders.filter((order) => isOwner || order.rep === accountName).filter((order) => (statusFilter === "All" || order.status === statusFilter) && `${order.customer} ${order.rep} ${order.id}`.toLowerCase().includes(search.toLowerCase()));
-  return <section className="workspace-main"><header><div><p className="eyebrow">OPERATIONS CENTER</p><h1>Workflow tools.</h1><p className="subtitle">Track fulfillment, assignments, and team activity.</p></div>{isOwner && <button className="new-lead" onClick={() => show("Payroll report exported — demo mode")}>Export payroll report</button>}</header>
+  const motion = useMotionPage();
+  return <section className="workspace-main" {...motion}><header><div><p className="eyebrow">OPERATIONS CENTER</p><h1>Workflow tools.</h1><p className="subtitle">Track fulfillment, assignments, and team activity.</p></div>{isOwner && <button className="new-lead" onClick={() => show("Payroll report exported — demo mode")}>Export payroll report</button>}</header>
     {isOwner && <section className="panel team-manager">
       <div><p className="eyebrow">TEAM SETUP</p><h2>Assign a rep to a team</h2></div>
       {repAssignment}

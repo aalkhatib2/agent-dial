@@ -20,6 +20,7 @@ import "./install-leaderboard.css";
 import "./orders-dashboard.css";
 import "./operations.css";
 import { Navigation, appNav, pathFor, tabFor, useIsPhone } from "./nav";
+import { leavePage } from "./motion";
 import "./motion.css";
 import type { NewSale } from "./phone";
 import { elevatedMessage, elevatedOrder, newSubmissionId, sendToElevated } from "./elevated";
@@ -31,10 +32,13 @@ import { assignLeadsLive, createOwner, getSession, listAccounts, listLeads, load
 import type { Account } from "./live-api";
 import { pushChanges } from "./live-sync";
 import type { Synced } from "./live-sync";
-import { demoLeads, noLead } from "./workspace-data";
+import { demoActivity, demoLeads, noLead } from "./workspace-data";
 
 // The phone design downloads only on phones.
 const PhoneApp = lazy(() => import("./phone").then((module) => ({ default: module.PhoneApp })));
+
+// The roles the one demo login (demo / demo) can be seen as, in switching order.
+const demoRoles: [role: string, name: string][] = [["Owner", "Agent"], ["Sales Rep", "Roniel"], ["Sales Team Leader", "Marcus Lee"]];
 
 /** Everything the pages share: who is signed in, their leads, calls and orders, and the actions on them. */
 function useWorkspaceState() {
@@ -48,7 +52,7 @@ function useWorkspaceState() {
     const path = pathFor(next);
     if (path === destination.current) return;
     destination.current = path;
-    router.push(path);
+    leavePage(() => router.push(path));
   };
   const goHome = () => {
     if (destination.current === "/") return;
@@ -207,6 +211,23 @@ function useWorkspaceState() {
     if (role === "Sales Team Leader") setSelectedTeam("Team Alpha");
     setIsAuthenticated(true);
   };
+  // Signing in to the demo starts it as the admin, with a sample day of activity.
+  const startDemo = () => {
+    const demo = demoActivity();
+    setSubmittedOrders(demo.orders); setCallsMade(demo.callsMade); setLeadOutcomes(demo.leadOutcomes);
+    setCalledLeadIndexes(demo.called); setAppointments(demo.appointments.filter((item) => item.leadIndex < leads.length));
+    enterDemo(...demoRoles[0]);
+  };
+  // The demo account can be seen as each role in turn. There's no visible control:
+  // clicking your avatar in the sidebar, or your name in the phone menu, moves to the next one.
+  const switchDemoRole = () => {
+    if (authMode !== "demo") return;
+    const at = demoRoles.findIndex(([role]) => role === assignedRole);
+    const [role, name] = demoRoles[(at + 1) % demoRoles.length];
+    enterDemo(role, name);
+    if (tab === "Team" || (role === "Sales Rep" && tab === "Compensation")) goHome();
+    show(`Viewing the demo as ${role === "Owner" ? "the admin" : `a ${role.toLowerCase()}`}`);
+  };
   useEffect(() => {
     let cancelled = false;
     getSession().then((session) => {
@@ -294,7 +315,7 @@ function useWorkspaceState() {
     leadAssignments, leadAssignmentRep, setLeadAssignmentRep, leadAssignmentCount, setLeadAssignmentCount,
     managedTeams, setManagedTeams, teamAssignmentRep, setTeamAssignmentRep, teamAssignmentTarget, setTeamAssignmentTarget,
     leadHistory, notifications, setNotifications, updateStatus, countCall, markCalled, rememberCall, logOutcome, submitSale,
-    signOut, loadLive, enterLive, enterDemo, assignLeads, importLeads, clearImportedLeads,
+    signOut, loadLive, enterLive, enterDemo, startDemo, switchDemoRole, callsMade, leadOutcomes, assignLeads, importLeads, clearImportedLeads,
   };
 }
 
@@ -335,7 +356,7 @@ export function Workspace({ children }: { children: ReactNode }) {
 
   if (!isAuthenticated) {
     if (authMode === "checking") return <Splash />;
-    return <SignIn authMode={authMode} sessionError={workspace.sessionError} enterLive={workspace.enterLive} enterDemo={workspace.enterDemo} />;
+    return <SignIn authMode={authMode} sessionError={workspace.sessionError} enterLive={workspace.enterLive} startDemo={workspace.startDemo} />;
   }
   const page = allowed ? children : null;
   const w = workspace;
@@ -348,7 +369,7 @@ export function Workspace({ children }: { children: ReactNode }) {
       appointments={w.appointments} bookAppointment={(appointment) => w.setAppointments((items) => [...items, appointment])}
       orders={w.submittedOrders} submitSale={w.submitSale}
       calendarMode={w.calendarMode} setCalendarMode={w.setCalendarMode}
-      teams={w.managedTeams} setTeams={w.setManagedTeams} updateStatus={(id, status) => w.updateStatus(id, status)}
+      teams={w.managedTeams} setTeams={w.setManagedTeams} switchRole={w.switchDemoRole} updateStatus={(id, status) => w.updateStatus(id, status)}
       assignRep={w.leadAssignmentRep} setAssignRep={w.setLeadAssignmentRep} assignCount={w.leadAssignmentCount} setAssignCount={w.setLeadAssignmentCount} assignLeads={w.assignLeads}
       show={w.show} notice={w.notice} signOut={w.signOut} fallback={() => <main className="app-shell">{page}</main>}
     /></Suspense> : <main className="app-shell">
@@ -356,7 +377,7 @@ export function Workspace({ children }: { children: ReactNode }) {
         <div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div>
         <div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div>
         <Navigation items={w.nav} active={w.tab} go={w.setTab} />
-        <div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange">{w.accountName[0]}</div><div><strong>{w.accountName}</strong><small>{w.assignedRole}</small></div><button type="button" className="sign-out-button" onClick={w.signOut}>Sign out</button></div></div>
+        <div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange" onClick={w.switchDemoRole}>{w.accountName[0]}</div><div><strong>{w.accountName}</strong><small>{w.assignedRole}</small></div><button type="button" className="sign-out-button" onClick={w.signOut}>Sign out</button></div></div>
       </aside>
       {page}
       {w.notice && <div className="toast" role="status">✓ {w.notice}</div>}
@@ -379,11 +400,11 @@ function PhoneLoading() {
   </main></div>;
 }
 
-function SignIn({ authMode, sessionError, enterLive, enterDemo }: {
+function SignIn({ authMode, sessionError, enterLive, startDemo }: {
   authMode: "checking" | "demo" | "live" | "setup";
   sessionError: string;
   enterLive: (user: Account) => void;
-  enterDemo: (role: string, name: string) => void;
+  startDemo: () => void;
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -400,10 +421,8 @@ function SignIn({ authMode, sessionError, enterLive, enterDemo }: {
         .catch((error) => { setLoginError(error instanceof Error ? error.message : "Sign-in failed."); setSigningIn(false); });
       return;
     }
-    if (username === "Agent" && password === "000") return enterDemo("Owner", "Agent");
-    if (username.toLowerCase() === "roniel" && password === "000") return enterDemo("Sales Rep", "Roniel");
-    if (username.toLowerCase() === "marcus" && password === "000") return enterDemo("Sales Team Leader", "Marcus Lee");
-    setLoginError("Those details don’t match the demo account.");
+    if (username.trim().toLowerCase() === "demo" && password === "demo") return startDemo();
+    setLoginError("Those details don’t match an account.");
   };
   const setUpOwner = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -412,5 +431,5 @@ function SignIn({ authMode, sessionError, enterLive, enterDemo }: {
       .then(({ user }) => { setPassword(""); setSetupCode(""); enterLive(user); })
       .catch((error) => { setLoginError(error instanceof Error ? error.message : "Setup failed."); setSigningIn(false); });
   };
-  return <main className="login-page"><section className="login-panel"><div className="login-brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="login-copy"><p className="eyebrow">AGENT DIAL</p><h1>Welcome back.</h1><p>Sign in to your operations workspace.</p></div>{authMode === "setup" ? <form onSubmit={setUpOwner}><p className="setup-note">First-time setup: create the owner account. You need the setup code you saved in Vercel.</p><label>Setup code<input type="password" autoComplete="off" value={setupCode} onChange={(event) => { setSetupCode(event.target.value); setLoginError(""); }} /></label><label>Your name<input value={setupName} onChange={(event) => setSetupName(event.target.value)} placeholder="Adam" /></label><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Choose a username" /></label><label>Password<input autoComplete="new-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="At least 8 characters" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit" disabled={signingIn}>Create owner account →</button></form> : <form onSubmit={signIn}><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Enter username" /></label><label>Password<input autoComplete="current-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="Enter password" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit" disabled={authMode === "checking" || signingIn}>{signingIn ? "Signing in…" : "Sign in to AGENT Dial →"}</button></form>}{authMode === "demo" && <p className="demo-note">Demo admin: <b>Agent</b> / <b>000</b><br/>Demo Sales Rep: <b>roniel</b> / <b>000</b><br/>Demo Team Leader: <b>marcus</b> / <b>000</b></p>}</section><aside className="login-art"><div className="art-grid"/><div className="art-copy"><p className="eyebrow">ONE PLATFORM. ONE PACE.</p><h2>Every lead,<br/>moving forward.</h2><p>Dial, schedule, install, and grow—all from the AGENT command center.</p></div></aside></main>;
+  return <main className="login-page"><section className="login-panel"><div className="login-brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div><div className="login-copy"><p className="eyebrow">AGENT DIAL</p><h1>Welcome back.</h1><p>Sign in to your operations workspace.</p></div>{authMode === "setup" ? <form onSubmit={setUpOwner}><p className="setup-note">First-time setup: create the owner account. You need the setup code you saved in Vercel.</p><label>Setup code<input type="password" autoComplete="off" value={setupCode} onChange={(event) => { setSetupCode(event.target.value); setLoginError(""); }} /></label><label>Your name<input value={setupName} onChange={(event) => setSetupName(event.target.value)} placeholder="Adam" /></label><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Choose a username" /></label><label>Password<input autoComplete="new-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="At least 8 characters" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit" disabled={signingIn}>Create owner account →</button></form> : <form onSubmit={signIn}><label>Username<input autoComplete="username" value={username} onChange={(event) => { setUsername(event.target.value); setLoginError(""); }} placeholder="Enter username" /></label><label>Password<input autoComplete="current-password" type="password" value={password} onChange={(event) => { setPassword(event.target.value); setLoginError(""); }} placeholder="Enter password" /></label>{loginError && <p className="login-error">{loginError}</p>}<button type="submit" disabled={authMode === "checking" || signingIn}>{signingIn ? "Signing in…" : "Sign in to AGENT Dial →"}</button></form>}</section><aside className="login-art"><div className="art-grid"/><div className="art-copy"><p className="eyebrow">ONE PLATFORM. ONE PACE.</p><h2>Every lead,<br/>moving forward.</h2><p>Dial, schedule, install, and grow—all from the AGENT command center.</p></div></aside></main>;
 }
