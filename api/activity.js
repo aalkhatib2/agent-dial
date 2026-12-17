@@ -4,6 +4,7 @@
 // POST { kind, items }: saves changes. Reps can only touch their own leads and orders.
 import { isConfigured, query } from "../server/db.js";
 import { currentUser, json, readJson, sameOrigin } from "../server/auth.js";
+import { postSale } from "../server/chat.js";
 
 const MAX_ITEMS = 500;
 const text = (value, max = 200) => String(value ?? "").trim().slice(0, max);
@@ -103,7 +104,10 @@ const handler = {
           await query("update orders set data = $2, updated_at = now() where id = $1", [id, body]);
         } else {
           const ok = leadId === null || leadId === undefined ? new Set() : await allowedLeads(me, [leadId]);
-          await query("insert into orders (id, lead_id, rep_id, data) values ($1, $2, $3, $4)", [id, ok.has(Number(leadId)) ? Number(leadId) : null, me.id, JSON.stringify({ ...JSON.parse(body), rep: me.displayName })]);
+          const order = { ...JSON.parse(body), rep: me.displayName };
+          const { rowCount } = await query("insert into orders (id, lead_id, rep_id, data) values ($1, $2, $3, $4) on conflict (id) do nothing", [id, ok.has(Number(leadId)) ? Number(leadId) : null, me.id, JSON.stringify(order)]);
+          // A new sale is announced in Bridge (shout-outs and the seller's team room).
+          if (rowCount) await postSale(order);
         }
         saved++;
       }
