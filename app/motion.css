@@ -10,7 +10,7 @@
    behind once it finishes, so fixed-position popups still cover the screen. */
 .app-shell > .workspace-main,
 .ph-main,
-.ph-plain-body { animation: drop-in .34s cubic-bezier(.2, .75, .25, 1) backwards; }
+.ph-plain-body { animation: drop-in .2s cubic-bezier(.2, .75, .25, 1) backwards; }
 .sidebar { animation: fade-in .3s ease backwards; }
 
 /* Sign-in: the panel fades up piece by piece. */
@@ -53,3 +53,25 @@
   .ph-drawer[open], .toast, .ph-toast span, .skeleton { animation: none; }
   .workspace-main > *, .ph-main > * { transition: none; }
 }
+
+/* ---- Motion driven by motion.ts (GSAP) ---- */
+
+/* Pages that run their own entrance skip the CSS drop-in above. */
+.app-shell > .workspace-main[data-motion], .ph-main[data-motion], .ph-plain-body:has(.workspace-main[data-motion]) { animation: none; }
+/* On those pages GSAP moves opacity itself, so only the loading blur eases by CSS. */
+.workspace-main[data-motion] > *, .ph-main[data-motion] > * { transition: filter .45s ease; }
+
+/* Figures that count up keep a steady width while their digits change. */
+.count { font-variant-numeric: tabular-nums; }
+
+/* The sidebar highlight: one shape under the items, clipped to the active one. */
+.workspace-nav { position: relative; }
+.workspace-nav > div { position: relative; z-index: 1; }
+.nav-pill { position: absolute; inset: 0; z-index: 0; background: #23314b; clip-path: inset(0 0 100% 0); opacity: 0; pointer-events: none; }
+.workspace-nav button.active, .workspace-nav button.active:hover { background: transparent; }
+
+/* Phone switches (All / To call / Done and the like): the white pill slides between options. */
+.ph-segment { position: relative; }
+.ph-segment > button { position: relative; z-index: 1; }
+.ph .ph-segment button[aria-pressed="true"] { background: transparent; }
+.ph-pill { position: absolute; inset: 0; z-index: 0; background: #fff; clip-path: inset(0 0 100% 0); opacity: 0; pointer-events: none; }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useWorkspace } from "../workspace";
+import { useMotionPage } from "../motion";
 import { mobileLines, mobilePlans, mobileRepPay, ownerWifiPay } from "../rules";
 import type { MobileSale } from "../rules";
 import { newMobileSale } from "../workspace-data";
@@ -49,8 +50,9 @@ export default function DialerView() {
     setSaleFormOpen(true);
   };
   const saleContactIndexes = [leadIndex, ...calledLeadIndexes.filter((index) => index !== leadIndex)];
+  const motion = useMotionPage();
   return <>
-    <section className="workspace-main">
+    <section className="workspace-main" {...motion}>
         <header><div><p className="eyebrow">SATURDAY, OCTOBER 12</p><h1>Dialer</h1><p className="subtitle">Your demo operations workspace.</p></div><div className="header-actions"><button className="icon-button">⌕</button><button className="icon-button has-dot">♧</button><button className="new-lead" onClick={() => show("Lead intake opened — demo mode")}>+ New lead</button></div></header>
         <section className="dialer-page">
           <section className="dialer-card focus-dialer"><div className="dialer-head"><span className="live-dot"/> POWER DIALER · READY <button onClick={() => show("Dialer settings opened")}>⚙</button></div><div className="dialer-lead dialer-lead-large"><div className="avatar blue large">{currentLead.name.split(" ").map(n => n[0]).join("")}</div><div><p>LEAD SCORE {currentLead.score} · {currentLead.pack.toUpperCase()}</p><h3>{currentLead.name}</h3><span>{currentLead.place} · Homeowner · Requested quote</span></div></div><div className="contact-details"><div><small>PHONE</small><strong>{currentLead.phone}</strong></div><div><small>ADDRESS</small><strong>{currentLead.address}</strong></div></div><div className="dialer-actions"><button className="skip" onClick={() => { setLeadIndex((leadIndex + 1) % leads.length); show("Lead skipped — next lead loaded"); }}>Skip lead</button><button className={dialing ? "call active-call" : "call"} onClick={() => { if (!dialing) { rememberCall(); countCall(); } setDialing(!dialing); show(dialing ? "Call ended — outcome saved" : `Calling ${currentLead.name}…`); }}>{dialing ? "End call" : "◌  Click to call"}</button></div></section>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { useSlidingHighlight } from "./motion";
 // The desktop sidebar's navigation styles live here too, so every screen loads it.
 import "./phone.css";
 
@@ -63,13 +64,19 @@ const tabIcons: Record<string, keyof typeof icons> = {
 };
 
 export function Navigation({ items, active, go }: { items: string[]; active: string; go: (tab: string) => void }) {
+  const pill = useRef<HTMLSpanElement>(null);
+  // The highlight moves on click, before the next page has finished opening.
+  const [picked, setPicked] = useState<{ tab: string; from: string } | null>(null);
+  const current = picked && picked.from === active ? picked.tab : active;
+  useSlidingHighlight(pill, current, "button.active");
   return <nav className="workspace-nav" aria-label="Workspace">
+    <span className="nav-pill" ref={pill} aria-hidden="true" />
     {groups.map(({ label, tabs }) => {
       const visible = tabs.filter((tab) => items.includes(tab));
       return visible.length > 0 && <div key={label}>
         {label && <div className="nav-label">{label}</div>}
-        {visible.map((tab) => <button type="button" key={tab} onClick={() => go(tab)}
-          className={active === tab ? "active" : ""} aria-current={active === tab ? "page" : undefined}>
+        {visible.map((tab) => <button type="button" key={tab} onClick={() => { setPicked({ tab, from: active }); go(tab); }}
+          className={current === tab ? "active" : ""} aria-current={active === tab ? "page" : undefined}>
           <Icon name={tabIcons[tab]} size={18} />{tab}
         </button>)}
       </div>;

@@ -26,9 +26,13 @@ npm run build
 
 | Role | Username | Password | Access |
 | --- | --- | --- | --- |
-| Owner / Admin | `Agent` | `000` | Full order, payout, team, compensation, and lead-assignment access. |
-| Sales Rep | `roniel` | `000` | Personal lead queue, dialer, orders, payouts, calendars, and leaderboard. |
-| Sales Team Leader | `marcus` | `000` | Team compensation, personal $300 deal rate, and $25 eligible-team-install override. |
+| Owner / Admin | `demo` | `demo` | Full order, payout, team, compensation, and lead-assignment access. |
+| Sales Rep | same login | | Personal lead queue, dialer, orders, payouts, calendars, and leaderboard. |
+| Sales Team Leader | same login | | Team compensation, personal $300 deal rate, and $25 eligible-team-install override. |
+
+The demo signs in as the admin. To see it as the next role (admin → sales rep → team
+leader), click your avatar at the bottom of the sidebar, or your name in the phone menu.
+There's no visible button for this, and the sign-in page doesn't list the demo login.
 
 ## Features built in this session
 

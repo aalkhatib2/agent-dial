@@ -1,5 +1,6 @@
 import type { Lead } from "./lead-import";
-import type { MobileSale } from "./rules";
+import { addDays, fromKey, shortDay, todayKey } from "./rules";
+import type { MobileSale, Order } from "./rules";
 
 // Sample data for demo mode, used when no private database is connected.
 export const demoLeads: Lead[] = [
@@ -22,3 +23,64 @@ export const demoRepNames = ["Roniel", "Marcus Lee", "Nia Hart", "Alex Morgan", 
 export const allReps = ["Marcus Lee", "Nia Hart", "Alex Morgan", "Reese Nguyen", "Jordan Blake", "Cameron Ross", "Taylor James", "Morgan Hill", "Casey Rivers", "Sam Carter", "Jamie Grant", "Drew Adams", "Roniel"];
 
 export const newMobileSale: MobileSale = { newLines: 1, byodLines: 0, plan: "Simplicity", protectLines: 0, autopay: true };
+
+// Sample activity for the demo login, so every page has figures to show: today's calls,
+// outcomes and appointments, and a week of orders across the demo teams. Dates are
+// relative to today. Demo orders aren't tied to a lead in the list (leadIndex -1).
+type DemoOrder = [rep: string, customer: string, packageName: string, status: Order["status"], submittedDaysAgo: number, installInDays: number];
+const demoOrders: DemoOrder[] = [
+  ["Roniel", "Dana Whitfield", "2 Gig", "Installed", 6, -2],
+  ["Roniel", "Omar Haddad", "5 Gig", "Installed", 5, -1],
+  ["Roniel", "Priya Nair", "1 Gig", "Pending Install", 1, 0],
+  ["Roniel", "Lena Fischer", "7 Gig", "Pending Install", 0, 3],
+  ["Roniel", "Tomas Rivera", "2 Gig", "Missed Installation", 4, -1],
+  ["Marcus Lee", "Grace Kim", "5 Gig", "Installed", 5, -2],
+  ["Marcus Lee", "Ethan Cole", "2 Gig", "Installed", 3, -1],
+  ["Marcus Lee", "Isabel Moreno", "7 Gig", "Pending Install", 1, 2],
+  ["Marcus Lee", "Noah Brooks", "1 Gig", "Pending Install", 0, 4],
+  ["Nia Hart", "Ava Thompson", "2 Gig", "Installed", 4, -1],
+  ["Nia Hart", "Liam Patel", "1 Gig", "Pending Install", 2, 1],
+  ["Nia Hart", "Chloe Adams", "5 Gig", "Canceled", 3, 2],
+  ["Alex Morgan", "Mason Wright", "2 Gig", "Installed", 6, -3],
+  ["Alex Morgan", "Zoe Turner", "7 Gig", "Pending Install", 1, 0],
+  ["Reese Nguyen", "Elijah Ward", "5 Gig", "Installed", 2, 0],
+  ["Reese Nguyen", "Stella Green", "1 Gig", "Pending Install", 0, 5],
+  ["Jordan Blake", "Lucas Gray", "7 Gig", "Installed", 5, -2],
+  ["Jordan Blake", "Mia Russell", "2 Gig", "Installed", 3, -1],
+  ["Jordan Blake", "Owen Price", "5 Gig", "Pending Install", 1, 2],
+  ["Cameron Ross", "Aria Bennett", "2 Gig", "Installed", 4, -1],
+  ["Cameron Ross", "Caleb Hughes", "1 Gig", "Pending Install", 0, 3],
+  ["Casey Rivers", "Nora Jenkins", "5 Gig", "Installed", 6, -2],
+  ["Casey Rivers", "Levi Ford", "2 Gig", "Pending Install", 2, 1],
+  ["Casey Rivers", "Ruby Lawson", "7 Gig", "Installed", 3, 0],
+  ["Sam Carter", "Jack Murphy", "1 Gig", "Installed", 2, -1],
+  ["Taylor James", "Ivy Sanders", "2 Gig", "Pending Install", 1, 2],
+];
+
+export function demoActivity() {
+  const now = Date.now();
+  const today = todayKey();
+  const hour = 3_600_000;
+  const daysIntoWeek = (fromKey(today).getDay() + 6) % 7;
+  const orders: Order[] = demoOrders.map(([rep, customer, packageName, status, daysAgo, installIn], index) => {
+    const installDate = addDays(today, installIn);
+    // Kept within this week, so the week's figures have something in them on any day.
+    const submittedAt = now - Math.min(daysAgo, daysIntoWeek) * 24 * hour - (index % 5) * hour;
+    return {
+      leadIndex: -1, customer, id: `AG-${10401 + index}`, packageName, wifi: index % 3 === 0, security: index % 4 === 1, rep, status,
+      install: shortDay(installDate), installDate, submittedAt,
+      ...(status !== "Pending Install" && { statusChangedAt: Math.min(now, fromKey(installDate).getTime()) }),
+    };
+  });
+  const callsMade: Record<string, number> = { Agent: 38, Roniel: 64, "Marcus Lee": 52, "Nia Hart": 41, "Alex Morgan": 36, "Reese Nguyen": 44, "Jordan Blake": 58, "Cameron Ross": 33, "Casey Rivers": 49, "Sam Carter": 27, "Taylor James": 30 };
+  const said: [lead: number, outcome: string, minutesAgo: number][] = [[0, "Interested", 12], [1, "Booked appointment", 35], [2, "No answer", 48], [3, "Interested", 70], [5, "Not qualified", 95], [6, "No answer", 120], [7, "Interested", 150]];
+  const leadOutcomes = Object.fromEntries(said.map(([lead, value, minutesAgo]) => [lead, { value, at: now - minutesAgo * 60_000 }])) as Record<number, { value: string; at: number }>;
+  const called = said.map(([lead]) => lead);
+  const appointments = [
+    { leadIndex: 4, date: today, time: "10:30" },
+    { leadIndex: 1, date: today, time: "14:00" },
+    { leadIndex: 3, date: addDays(today, 1), time: "11:00" },
+    { leadIndex: 0, date: addDays(today, 2), time: "16:30" },
+  ];
+  return { orders, callsMade, leadOutcomes, called, appointments };
+}
