@@ -45,6 +45,9 @@ export const icons = {
   search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>,
   download: <path d="M12 4v12M6 11l6 6 6-6M5 20h14" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
+  Bridge: <path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" />,
+  pin: <path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" />,
+  send: <path d="M4 12l16-8-6 16-2-7z" />,
 };
 
 export function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: number }) {
@@ -52,18 +55,18 @@ export function Icon({ name, size = 24 }: { name: keyof typeof icons; size?: num
 }
 
 const groups = [
-  { label: "", tabs: ["Dashboard"] },
+  { label: "", tabs: ["Dashboard", "Bridge"] },
   { label: "Sales", tabs: ["Leads", "Dialer", "Calendar"] },
   { label: "Fulfillment", tabs: ["Orders", "Operations"] },
   { label: "Performance", tabs: ["Leaderboard", "Team", "Compensation"] },
 ];
 export const appNav = groups.flatMap((group) => group.tabs);
 const tabIcons: Record<string, keyof typeof icons> = {
-  Dashboard: "home", Leads: "leads", Dialer: "phone", Calendar: "calendar", Orders: "orders",
+  Dashboard: "home", Bridge: "Bridge", Leads: "leads", Dialer: "phone", Calendar: "calendar", Orders: "orders",
   Operations: "Operations", Leaderboard: "Leaderboard", Team: "Team", Compensation: "Compensation",
 };
 
-export function Navigation({ items, active, go }: { items: string[]; active: string; go: (tab: string) => void }) {
+export function Navigation({ items, active, go, badges = {} }: { items: string[]; active: string; go: (tab: string) => void; badges?: Record<string, number> }) {
   const pill = useRef<HTMLSpanElement>(null);
   // The highlight moves on click, before the next page has finished opening.
   const [picked, setPicked] = useState<{ tab: string; from: string } | null>(null);
@@ -78,6 +81,7 @@ export function Navigation({ items, active, go }: { items: string[]; active: str
         {visible.map((tab) => <button type="button" key={tab} onClick={() => { setPicked({ tab, from: active }); go(tab); }}
           className={current === tab ? "active" : ""} aria-current={active === tab ? "page" : undefined}>
           <Icon name={tabIcons[tab]} size={18} />{tab}
+          {badges[tab] > 0 && <b className="nav-badge" aria-label={`${badges[tab]} unread`}>{badges[tab] > 99 ? "99+" : badges[tab]}</b>}
         </button>)}
       </div>;
     })}
@@ -85,7 +89,7 @@ export function Navigation({ items, active, go }: { items: string[]; active: str
 }
 
 const paths: Record<string, string> = {
-  Dashboard: "/", Leads: "/leads", Dialer: "/dialer", Calendar: "/calendar", Orders: "/orders",
+  Dashboard: "/", Bridge: "/bridge", Leads: "/leads", Dialer: "/dialer", Calendar: "/calendar", Orders: "/orders",
   Operations: "/operations", Leaderboard: "/leaderboard", Team: "/team", Compensation: "/compensation",
 };
 /** Each page has its own address, so it loads only its own code and the back button works. */

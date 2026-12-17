@@ -1,0 +1,92 @@
+/* Bridge, the team chat. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.workspace-nav .nav-badge { margin-left: auto; min-width: 22px; padding: 2px 7px; border-radius: 99px; background: var(--blue); color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
+
+.bridge-page header { margin-bottom: 20px; }
+.bridge-error { margin: 0 0 12px; padding: 10px 14px; border-radius: 9px; background: #fff3e6; color: #8a4b0f; font-size: 13px; }
+.bridge { display: grid; grid-template-columns: 236px minmax(0, 1fr) 250px; height: max(560px, calc(100vh - 190px)); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+
+/* Rooms */
+.bridge-rooms { padding: 18px 12px; border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.bridge-room-picker { display: none; }
+.bridge-room-group { display: grid; gap: 2px; }
+.bridge-room-group .eyebrow { padding: 0 10px 6px; color: var(--muted); }
+.bridge-rooms button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.bridge-rooms button:hover { background: #f2f5f9; }
+.bridge-rooms button.active { background: var(--blue-soft); color: #0b4fcc; font-weight: 700; }
+.bridge-rooms button .avatar { width: 24px; height: 24px; font-size: 9px; flex: none; }
+/* The page's room list is a <nav>, so undo the sidebar's "nav button span" styles. */
+.bridge-rooms button span { width: auto; display: inline; color: inherit; }
+.bridge-rooms button span.avatar { display: grid; width: 24px; }
+.bridge-rooms button .bridge-room-name { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bridge-rooms button b { min-width: 22px; padding: 2px 7px; border-radius: 99px; background: var(--blue); color: #fff; font-size: 11px; text-align: center; }
+.bridge-new-dm select, .bridge-room-picker select { width: 100%; min-height: 40px; margin-top: 4px; padding: 0 10px; border: 1px dashed #c8d2df; border-radius: 8px; background: #fff; color: #4a5a72; font: inherit; font-size: 13px; }
+
+/* Thread */
+.bridge-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bridge-thread-head { padding: 16px 22px; border-bottom: 1px solid var(--line); }
+.bridge-thread-head h2 { margin: 0; font-size: 17px; letter-spacing: -.3px; }
+.bridge-thread-head p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.bridge-pinned { display: flex; gap: 10px; align-items: flex-start; margin: 14px 22px 0; padding: 11px 14px; border-radius: 10px; background: var(--blue-soft); color: #1d3c78; font-size: 13px; line-height: 1.5; }
+.bridge-pinned svg { flex: none; margin-top: 2px; }
+.bridge-pinned p { margin: 0; overflow-wrap: anywhere; }
+.bridge-messages { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 22px 18px; display: flex; flex-direction: column; gap: 14px; }
+.bridge-empty { margin: auto; padding: 40px 20px; color: var(--muted); font-size: 14px; text-align: center; }
+.bridge-day { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.bridge-day::before, .bridge-day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.bridge-message { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 11px; }
+.bridge-message p { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 13px; }
+.bridge-role { padding: 2px 6px; border-radius: 4px; background: #f0f5ff; color: #3b5c99; font-size: 10px; font-weight: 700; }
+.bridge-time { color: var(--muted); font-size: 11px; }
+.bridge-text { margin-top: 3px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bridge-mention { padding: 0 3px; border-radius: 4px; background: var(--blue-soft); color: #0b4fcc; font-weight: 700; }
+.bridge-pin { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; opacity: 0; }
+.bridge-message:hover .bridge-pin, .bridge-pin:focus-visible { opacity: 1; }
+.bridge-pin:hover { background: #f2f5f9; color: var(--ink); }
+@media (hover: none) { .bridge-pin { opacity: 1; } }
+.bridge-sale { display: flex; align-items: center; gap: 14px; padding: 13px 15px; border: 1px solid #d3e2ff; border-radius: 12px; background: #fbfdff; }
+.bridge-sale-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; background: var(--blue); color: #fff; }
+.bridge-sale > div { flex: 1; min-width: 0; }
+.bridge-sale .eyebrow { color: #3166d6; }
+.bridge-sale .eyebrow .bridge-time { color: #3166d6; font-size: 10px; }
+.bridge-sale strong { display: block; margin-top: 4px; font-size: 14px; }
+.bridge-sale small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.bridge-sale button { min-height: 36px; padding: 0 13px; border: 0; border-radius: 8px; background: var(--blue-soft); color: #0b4fcc; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.bridge-sale button.clapped { background: var(--blue); color: #fff; }
+.bridge-sale button.clapped .bridge-time { color: #fff; }
+.bridge-compose { display: flex; gap: 10px; padding: 14px 22px 18px; border-top: 1px solid var(--line); }
+.bridge-compose label { flex: 1; display: flex; }
+.bridge-compose textarea { flex: 1; min-height: 46px; max-height: 160px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px; resize: vertical; }
+.bridge-compose textarea:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+.bridge-compose button { display: inline-flex; align-items: center; gap: 7px; }
+.bridge-compose button:disabled { opacity: .45; cursor: default; }
+
+/* Right rail */
+.bridge-rail { padding: 20px 18px; border-left: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 22px; }
+.bridge-rail .eyebrow { color: var(--muted); }
+.bridge-rail ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; font-size: 13px; }
+.bridge-rail li, .bridge-total { display: flex; justify-content: space-between; gap: 10px; }
+.bridge-rail li b { color: var(--ink); font-size: 13px; }
+.bridge-total { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.bridge-total b { color: var(--ink); font-size: 13px; }
+.bridge-quiet { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.bridge-note { padding: 12px; border-radius: 10px; background: var(--ground); }
+.bridge-note p:last-child { margin: 8px 0 0; color: #5d6570; font-size: 12px; line-height: 1.55; }
+
+@media (max-width: 1180px) { .bridge { grid-template-columns: 210px minmax(0, 1fr); } .bridge-rail { display: none; } }
+@media (max-width: 760px) {
+  .bridge { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh - 210px); min-height: 460px; }
+  .bridge-rooms { padding: 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .bridge-room-group { display: none; }
+  .bridge-room-picker { display: grid; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .bridge-room-picker select { border-style: solid; font-size: 16px; color: var(--ink); }
+  .bridge-thread-head, .bridge-compose { padding-left: 14px; padding-right: 14px; }
+  .bridge-messages { padding-left: 14px; padding-right: 14px; }
+  .bridge-pinned { margin-left: 14px; margin-right: 14px; }
+  .bridge-compose textarea { font-size: 16px; }
+  .bridge-pin { opacity: 1; }
+}
+/* In the phone layout the top bar already says Bridge, and the chat fits above the tab bar. */
+.ph-plain .bridge-page header { display: none; }
+.ph-plain .bridge { height: calc(100dvh - 190px - env(safe-area-inset-bottom)); min-height: 380px; }

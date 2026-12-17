@@ -80,6 +80,30 @@ create table if not exists settings (
   key text primary key,
   value jsonb not null
 );
+create table if not exists chat_messages (
+  id bigserial primary key,
+  room text not null,
+  user_id int references app_users(id) on delete set null,
+  kind text not null default 'text' check (kind in ('text', 'sale')),
+  body text not null,
+  data jsonb,
+  pinned boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists chat_messages_room_id on chat_messages(room, id);
+create index if not exists chat_messages_updated on chat_messages(updated_at);
+create table if not exists chat_reads (
+  user_id int not null references app_users(id) on delete cascade,
+  room text not null,
+  last_read bigint not null default 0,
+  primary key (user_id, room)
+);
+create table if not exists chat_claps (
+  message_id bigint not null references chat_messages(id) on delete cascade,
+  user_id int not null references app_users(id) on delete cascade,
+  primary key (message_id, user_id)
+);
 `;
 
 /** Creates the tables on first use, so a fresh database needs no manual setup. */

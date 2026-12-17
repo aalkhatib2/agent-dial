@@ -19,6 +19,7 @@ import "./split-calendar.css";
 import "./install-leaderboard.css";
 import "./orders-dashboard.css";
 import "./operations.css";
+import "./bridge.css";
 import { Navigation, appNav, pathFor, tabFor, useIsPhone } from "./nav";
 import { leavePage } from "./motion";
 import "./motion.css";
@@ -33,6 +34,7 @@ import type { Account } from "./live-api";
 import { pushChanges } from "./live-sync";
 import type { Synced } from "./live-sync";
 import { demoActivity, demoLeads, noLead } from "./workspace-data";
+import { useBridgeState } from "./bridge-state";
 
 // The phone design downloads only on phones.
 const PhoneApp = lazy(() => import("./phone").then((module) => ({ default: module.PhoneApp })));
@@ -128,6 +130,8 @@ function useWorkspaceState() {
   const isTeamLeader = assignedRole === "Sales Team Leader";
   const nav = isOwner ? appNav : isTeamLeader ? appNav.filter((item) => item !== "Team") : appNav.filter((item) => !["Team", "Compensation"].includes(item));
   const show = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(""), 2400); };
+  // Bridge, the team chat. It keeps checking for messages on every page, for the unread badge.
+  const bridge = useBridgeState({ live, demo: authMode === "demo", me, accountName, assignedRole, teams: managedTeams, onBridge: tab === "Bridge", show });
   const dialsToday = callsMade[accountName] ?? 0;
   const countCall = () => setCallsMade((counts) => ({ ...counts, [accountName]: (counts[accountName] ?? 0) + 1 }));
   const markCalled = (called: number) => setCalledLeadIndexes((items) => [called, ...items.filter((index) => index !== called)]);
@@ -149,6 +153,8 @@ function useWorkspaceState() {
     const submissionId = newSubmissionId();
     const packageName = sale.mobile ? mobilePackage(sale.mobile) : sale.packageName;
     setSubmittedOrders((orders) => [{ leadIndex: sale.leadIndex, customer: customer.name, id, packageName, wifi: !sale.mobile && sale.wifi, security: !sale.mobile && sale.security, mobile: sale.mobile, rep: accountName, status: "Pending Install", install: shortDay(sale.installDate), installDate: sale.installDate, submittedAt: Date.now(), submissionId, elevated: "sending" }, ...orders]);
+    // The server announces real sales in Bridge; the demo does it here.
+    bridge.demoSale({ id, rep: accountName, packageName, wifi: !sale.mobile && sale.wifi, security: !sale.mobile && sale.security, install: shortDay(sale.installDate), mobile: sale.mobile });
     markCalled(sale.leadIndex);
     setTab("Orders");
     show(`Order ${id} submitted for ${customer.name}`);
@@ -337,6 +343,7 @@ function useWorkspaceState() {
     managedTeams, setManagedTeams, teamAssignmentRep, setTeamAssignmentRep, teamAssignmentTarget, setTeamAssignmentTarget,
     leadHistory, notifications, setNotifications, updateStatus, countCall, markCalled, rememberCall, logOutcome, submitSale,
     signOut, loadLive, enterLive, enterDemo, startDemo, switchDemoRole, callsMade, leadOutcomes, assignLeads, importLeads, clearImportedLeads,
+    bridge,
   };
 }
 
@@ -397,7 +404,7 @@ export function Workspace({ children }: { children: ReactNode }) {
       <aside className="sidebar">
         <div className="brand"><span className="brand-mark" aria-hidden="true" /><span>AGENT<span className="brand-dot">.</span></span></div>
         <div className="workspace"><span className="workspace-icon">◈</span><div><small>WORKSPACE</small><strong>Dial Operations</strong></div><span>⌄</span></div>
-        <Navigation items={w.nav} active={w.tab} go={w.setTab} />
+        <Navigation items={w.nav} active={w.tab} go={w.setTab} badges={{ Bridge: w.bridge.unreadTotal }} />
         <div className="sidebar-bottom"><button><span>?</span>Help center</button><div className="agent-card"><div className="avatar orange" onClick={w.switchDemoRole}>{w.accountName[0]}</div><div><strong>{w.accountName}</strong><small>{w.assignedRole}</small></div><button type="button" className="sign-out-button" onClick={w.signOut}>Sign out</button></div></div>
       </aside>
       {page}

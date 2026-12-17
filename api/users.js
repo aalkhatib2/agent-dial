@@ -20,6 +20,9 @@ const handler = {
       const displayName = String(body.displayName ?? "").trim().slice(0, 80);
       const problem = usernameProblem(username) || passwordProblem(body.password) || (displayName ? "" : "Add the person’s name.") || (ROLES.includes(body.role) ? "" : "Pick a role.");
       if (problem) return json({ error: problem }, 400);
+      // Teams and Bridge rooms find people by name, so two accounts can't share one.
+      const { rows: sameName } = await query("select 1 from app_users where lower(display_name) = lower($1)", [displayName]);
+      if (sameName.length) return json({ error: `Someone is already called ${displayName}. Add a last name or initial.` }, 409);
       const { rows } = await query(
         "insert into app_users (username, display_name, role, password_hash) values ($1, $2, $3, $4) on conflict (username) do nothing returning *",
         [username, displayName, body.role, await hashPassword(body.password)],
